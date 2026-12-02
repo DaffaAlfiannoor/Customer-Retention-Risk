@@ -1,0 +1,9 @@
+{
+  "t_attention": 0.5,
+  "t_risk": 0.7,
+  "tiers": [
+    "Active",
+    "Need Attention",
+    "At Risk"
+  ]
+}

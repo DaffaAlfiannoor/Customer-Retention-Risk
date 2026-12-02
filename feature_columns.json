@@ -1,0 +1,29 @@
+{
+  "features": [
+    "attendance_rate",
+    "recent_attendance_rate",
+    "attended_sessions",
+    "missed_sessions",
+    "visit_frequency",
+    "attendance_trend",
+    "max_consecutive_absences",
+    "days_since_last_visit",
+    "package_usage_ratio",
+    "days_to_package_expiry",
+    "renewal_count",
+    "reschedule_count",
+    "reschedule_rate",
+    "admin_contact_count",
+    "inbound_contact_count",
+    "outbound_contact_count",
+    "no_response_count",
+    "follow_up_count",
+    "resolved_count",
+    "package_type"
+  ],
+  "categorical": [
+    "package_type"
+  ],
+  "target": "needs_follow_up",
+  "model": "Logistic Regression"
+}
