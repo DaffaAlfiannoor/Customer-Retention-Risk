@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import type { Customer, Dataset, Theme } from './data';
+import { applyTheme, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers } from './data';
+import type { Page } from './components';
+import { Sidebar, Topbar } from './components';
+import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
+import { Overview } from './pages/Overview';
+import { Customers } from './pages/Customers';
+import { FollowUps } from './pages/FollowUps';
+import { Activity } from './pages/Activity';
+
+type Overlay = 'notifications' | 'search' | 'settings' | 'how' | 'add-customer' | null;
+
+const PAGES: Page[] = ['Overview', 'Customers', 'Follow-ups', 'Activity'];
+
+function pageFromUrl(): Page {
+  const param = new URLSearchParams(window.location.search).get('page');
+  return PAGES.find((page) => page.toLowerCase() === param?.toLowerCase()) ?? 'Overview';
+}
+
+export default function App() {
+  const [dataset, setDataset] = useState<Dataset | null>(null);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState<Page>(pageFromUrl);
+  const [selectedId, setSelectedId] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [addedCustomers, setAddedCustomers] = useState<Customer[]>(loadAddedCustomers);
+  const [pageSize, setPageSize] = useState(50);
+  const [theme, setTheme] = useState<Theme>(readTheme);
+
+  useEffect(() => {
+    loadDataset()
+      .then((data) => {
+        const stored = loadAddedCustomers();
+        const existingIds = new Set(data.customers.map((c) => c.id.toUpperCase()));
+        const uniqueStored = stored.filter((c) => !existingIds.has(c.id.toUpperCase()));
+        const merged = [...uniqueStored, ...data.customers];
+        setDataset({ ...data, meta: { ...data.meta, totalCustomers: merged.length }, customers: merged });
+        const top = [...merged].sort((a, b) => b.probability - a.probability)[0];
+        if (top) setSelectedId(top.id);
+      })
+      .catch((reason: Error) => setError(reason.message));
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOverlay(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Keep the URL in sync so every screen is linkable and capturable.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('page', page);
+    window.history.replaceState(null, '', url);
+  }, [page]);
+
+  useEffect(() => { applyTheme(theme); }, [theme]);
+
+  // Stay in sync when another tab changes the override.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'color-scheme') setTheme(readTheme());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  if (error) {
+    return <div className="boot-state"><h1>Data not found</h1><p>{error}</p><code>python data_science/scripts/export_frontend_data.py</code></div>;
+  }
+  if (!dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
+
+  const selected = dataset.customers.find((c) => c.id === selectedId) ?? dataset.customers[0];
+  const onDraft = (id: string, text: string) => setDrafts((current) => ({ ...current, [id]: text }));
+  const onReviewed = (id: string, value: boolean) => setReviewed((current) => ({ ...current, [id]: value }));
+  const openFollowUp = () => setPage('Follow-ups');
+  const draftCount = Object.keys(drafts).length;
+  const reviewedCount = Object.values(reviewed).filter(Boolean).length;
+  const notices = buildNotices(dataset, reviewed);
+
+  const pickCustomer = (customer: Customer) => {
+    setSelectedId(customer.id);
+    setOverlay(null);
+    setPage('Customers');
+  };
+
+  const onAddCustomer = (customer: Customer) => {
+    const nextAdded = [customer, ...addedCustomers];
+    setAddedCustomers(nextAdded);
+    saveAddedCustomers(nextAdded);
+    setDataset((current) => {
+      if (!current) return current;
+      const customers = [customer, ...current.customers];
+      return { ...current, meta: { ...current.meta, totalCustomers: customers.length }, customers };
+    });
+    setSelectedId(customer.id);
+    setOverlay(null);
+  };
+
+  const shared = {
+    dataset, selected, onSelect: (c: Customer) => setSelectedId(c.id),
+    drafts, onDraft, reviewed, onReviewed, onOpenFollowUp: openFollowUp,
+  };
+  return (
+    <div className="app">
+      <Sidebar
+        page={page} onNavigate={setPage} followUpCount={draftCount}
+        onHowItWorks={() => setOverlay('how')} onSettings={() => setOverlay('settings')}
+      />
+      <main className="main">
+        <Topbar
+          onSearch={() => setOverlay('search')}
+          onNotifications={() => setOverlay(overlay === 'notifications' ? null : 'notifications')}
+          onSettings={() => setOverlay('settings')}
+          notificationCount={notices.filter((n) => n.customers.length > 0).length}
+          notificationsOpen={overlay === 'notifications'}
+        />
+        {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} />}
+        {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onOpenAddCustomer={() => setOverlay('add-customer')} />}
+        {page === 'Follow-ups' && <FollowUps {...shared} />}
+        {page === 'Activity' && <Activity dataset={dataset} />}
+        <footer>
+          <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} customers · cutoff {dataset.meta.cutoff}</span>
+          <span>Model score from {dataset.meta.modelName} · synthetic data · admin review required.</span>
+        </footer>
+      </main>
+
+      {overlay === 'notifications' && (
+        <NotificationsPanel notices={notices} onClose={() => setOverlay(null)} onSelect={pickCustomer} onOpenFollowUp={() => { setOverlay(null); openFollowUp(); }} />
+      )}
+      {overlay === 'search' && <SearchDialog dataset={dataset} onClose={() => setOverlay(null)} onSelect={pickCustomer} />}
+      {overlay === 'settings' && (
+        <SettingsDialog
+          onClose={() => setOverlay(null)}
+          summary={{ total: dataset.meta.totalCustomers, drafts: draftCount, reviewed: reviewedCount, cutoff: dataset.meta.cutoff }}
+          pageSize={pageSize} onPageSize={setPageSize} meta={dataset.meta}
+          theme={theme} onTheme={setTheme}
+        />
+      )}
+      {overlay === 'how' && <HowItWorksDialog onClose={() => setOverlay(null)} cutoff={dataset.meta.cutoff} horizon={dataset.meta.horizon} />}
+      {overlay === 'add-customer' && <AddCustomerDialog dataset={dataset} onClose={() => setOverlay(null)} onAdd={onAddCustomer} />}
+    </div>
+  );
+}
