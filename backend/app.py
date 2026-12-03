@@ -156,7 +156,9 @@ def create_app(db_path: Path | None = None, *, seed_if_empty: bool = True) -> Fl
     return app
 
 
+app = create_app()
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
-    application = create_app()
-    application.run(host="127.0.0.1", port=port, debug=False)
+    app.run(host="0.0.0.0", port=port, debug=False)
