@@ -14,8 +14,11 @@ type Overlay = 'notifications' | 'search' | 'settings' | 'how' | 'add-customer' 
 const PAGES: Page[] = ['Overview', 'Customers', 'Follow-ups', 'Activity'];
 
 function pageFromUrl(): Page {
+  const segment = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
+  const fromPath = PAGES.find((p) => p.toLowerCase() === segment.toLowerCase());
+  if (fromPath) return fromPath;
   const param = new URLSearchParams(window.location.search).get('page');
-  return PAGES.find((page) => page.toLowerCase() === param?.toLowerCase()) ?? 'Overview';
+  return PAGES.find((p) => p.toLowerCase() === param?.toLowerCase()) ?? 'Overview';
 }
 
 export default function App() {
@@ -59,13 +62,19 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Keep the URL in sync so every screen is linkable and capturable.
+  // Keep the URL path in sync so every screen has a clean linkable URL.
   useEffect(() => {
-    const url = new URL(window.location.href);
-    if (page === 'Overview') url.searchParams.delete('page');
-    else url.searchParams.set('page', page);
-    window.history.replaceState(null, '', url);
+    const targetPath = page === 'Overview' ? '/' : `/${page}`;
+    if (window.location.pathname !== targetPath || window.location.search) {
+      window.history.pushState(null, '', targetPath);
+    }
   }, [page]);
+
+  useEffect(() => {
+    const onPopState = () => setPage(pageFromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => { applyTheme(theme); }, [theme]);
 
