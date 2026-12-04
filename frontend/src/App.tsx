@@ -64,9 +64,9 @@ export default function App() {
 
   // Keep the URL path in sync so every screen has a clean linkable URL.
   useEffect(() => {
-    const targetPath = `/${page}`;
+    const targetPath = page === 'Overview' ? '/' : `/${page}`;
     if (window.location.pathname !== targetPath || window.location.search) {
-      window.history.replaceState(null, '', targetPath);
+      window.history.pushState(null, '', targetPath);
     }
   }, [page]);
 
