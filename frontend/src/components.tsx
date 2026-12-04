@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity, ArrowUpRight, Bell, CalendarDays, ChevronRight, CircleHelp, ClipboardList,
-  Dumbbell, HeartPulse, LayoutDashboard, MessageSquareText, MoreHorizontal, Search,
+  Dumbbell, HeartPulse, LayoutDashboard, Menu, MessageSquareText, MoreHorizontal, Search,
   Settings, Sparkles, Users, X, Zap,
 } from 'lucide-react';
 import type { Customer, Dataset, Risk, Signal } from './data';
@@ -9,45 +9,84 @@ import { draftFor, pct, RISKS, weeklyRate } from './data';
 
 export type Page = 'Overview' | 'Customers' | 'Follow-ups' | 'Activity';
 
-export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings }: {
+export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings, navOpen, onNavClose }: {
   page: Page; onNavigate: (p: Page) => void; followUpCount: number;
   onHowItWorks: () => void; onSettings: () => void;
+  navOpen: boolean; onNavClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (navOpen && !dialog.open) dialog.showModal();
+    if (!navOpen && dialog.open) dialog.close();
+  }, [navOpen]);
+
+  const close = () => dialogRef.current?.close();
   const items: [Page, typeof LayoutDashboard][] = [
     ['Overview', LayoutDashboard], ['Customers', Users], ['Follow-ups', MessageSquareText], ['Activity', Activity],
   ];
-  return (
-    <aside className="sidebar">
+  const content = (
+    <>
       <div className="brand"><div className="brand-mark"><Dumbbell size={19} /></div><span>gymnasyum<span className="brand-dot">.</span></span></div>
       <div className="studio-label">STUDIO PULSE</div>
-      <nav>
+      <nav aria-label="Primary">
         {items.map(([label, Icon]) => (
-          <button key={label} className={page === label ? 'nav-item active' : 'nav-item'} onClick={() => onNavigate(label)}>
+          <button
+            key={label}
+            className={page === label ? 'nav-item active' : 'nav-item'}
+            aria-current={page === label ? 'page' : undefined}
+            onClick={() => { close(); onNavigate(label); }}
+          >
             <Icon size={18} /><span>{label}</span>
             {label === 'Follow-ups' && followUpCount > 0 && <em>{followUpCount}</em>}
           </button>
         ))}
       </nav>
       <div className="sidebar-bottom">
-        <button className="nav-item" onClick={onHowItWorks}><CircleHelp size={18} /><span>How it works</span></button>
-        <button className="nav-item" onClick={onSettings}><Settings size={18} /><span>Settings</span></button>
+        <button className="nav-item" onClick={() => { close(); onHowItWorks(); }}><CircleHelp size={18} /><span>How it works</span></button>
+        <button className="nav-item" onClick={() => { close(); onSettings(); }}><Settings size={18} /><span>Settings</span></button>
         <div className="user">
           <div className="avatar avatar-small">AN</div>
           <div><strong>Andi Nurhayati</strong><small>Admin</small></div>
           <MoreHorizontal size={17} />
         </div>
       </div>
-    </aside>
+    </>
+  );
+  return (
+    <>
+      <aside className="sidebar">{content}</aside>
+      <dialog
+        id="mobile-nav"
+        ref={dialogRef}
+        className="mobile-drawer"
+        aria-label="Navigation"
+        onClose={onNavClose}
+        onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+      >
+        <div className="drawer-sheet">
+          <button className="drawer-close" aria-label="Close menu" onClick={close}><X size={18} /></button>
+          {content}
+        </div>
+      </dialog>
+    </>
   );
 }
 
-export function Topbar({ onSearch, onNotifications, onSettings, notificationCount, notificationsOpen }: {
+export function Topbar({ onSearch, onNotifications, onSettings, notificationCount, notificationsOpen, onMenu, navOpen }: {
   onSearch: () => void; onNotifications: () => void; onSettings: () => void;
   notificationCount: number; notificationsOpen: boolean;
+  onMenu: () => void; navOpen: boolean;
 }) {
   return (
     <header className="topbar">
-      <div className="mobile-brand"><div className="brand-mark"><Dumbbell size={17} /></div><b>gymnasyum<span className="brand-dot">.</span></b></div>
+      <div className="mobile-head">
+        <button className="icon-button menu-trigger" onClick={onMenu} aria-label="Menu" aria-expanded={navOpen} aria-controls="mobile-nav">
+          <Menu size={18} />
+        </button>
+        <div className="mobile-brand"><div className="brand-mark"><Dumbbell size={17} /></div><b>gymnasyum<span className="brand-dot">.</span></b></div>
+      </div>
       <div className="topbar-actions">
         <button className="icon-button" onClick={onSearch} title="Search customers"><Search size={18} /></button>
         <button className={notificationsOpen ? 'icon-button notification active' : 'icon-button notification'} onClick={onNotifications} title="Notifications">

@@ -29,6 +29,7 @@ export default function App() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [overlay, setOverlay] = useState<Overlay>(null);
+  const [navOpen, setNavOpen] = useState(false);
   const [addedCustomers, setAddedCustomers] = useState<Customer[]>(loadAddedCustomers);
   const [pageSize, setPageSize] = useState(50);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -143,14 +144,17 @@ export default function App() {
       <Sidebar
         page={page} onNavigate={setPage} followUpCount={draftCount}
         onHowItWorks={() => setOverlay('how')} onSettings={() => setOverlay('settings')}
+        navOpen={navOpen} onNavClose={() => setNavOpen(false)}
       />
       <main className="main">
         <Topbar
           onSearch={() => setOverlay('search')}
           onNotifications={() => setOverlay(overlay === 'notifications' ? null : 'notifications')}
           onSettings={() => setOverlay('settings')}
+          onMenu={() => { setOverlay(null); setNavOpen(true); }}
           notificationCount={notices.filter((n) => n.customers.length > 0).length}
           notificationsOpen={overlay === 'notifications'}
+          navOpen={navOpen}
         />
         {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} />}
         {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onOpenAddCustomer={() => setOverlay('add-customer')} />}
