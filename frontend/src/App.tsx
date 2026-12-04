@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Customer, Dataset, Theme } from './data';
-import { applyTheme, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers } from './data';
+import { applyTheme, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
 import type { Page } from './components';
 import { Sidebar, Topbar } from './components';
 import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
@@ -29,10 +29,19 @@ export default function App() {
   const [addedCustomers, setAddedCustomers] = useState<Customer[]>(loadAddedCustomers);
   const [pageSize, setPageSize] = useState(50);
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const draftTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
     loadDataset()
       .then((data) => {
+        if (data.apiConnected) {
+          setDataset(data);
+          setDrafts(data.drafts ?? {});
+          setReviewed(data.reviewed ?? {});
+          const top = [...data.customers].sort((a, b) => b.probability - a.probability)[0];
+          if (top) setSelectedId(top.id);
+          return;
+        }
         const stored = loadAddedCustomers();
         const existingIds = new Set(data.customers.map((c) => c.id.toUpperCase()));
         const uniqueStored = stored.filter((c) => !existingIds.has(c.id.toUpperCase()));
@@ -74,8 +83,21 @@ export default function App() {
   if (!dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
 
   const selected = dataset.customers.find((c) => c.id === selectedId) ?? dataset.customers[0];
-  const onDraft = (id: string, text: string) => setDrafts((current) => ({ ...current, [id]: text }));
-  const onReviewed = (id: string, value: boolean) => setReviewed((current) => ({ ...current, [id]: value }));
+  const onDraft = (id: string, text: string) => {
+    setDrafts((current) => ({ ...current, [id]: text }));
+    if (dataset.apiConnected) {
+      window.clearTimeout(draftTimers.current[id]);
+      draftTimers.current[id] = window.setTimeout(() => {
+        saveFollowUpApi(id, { draft: text }).catch(() => {});
+      }, 500);
+    }
+  };
+  const onReviewed = (id: string, value: boolean) => {
+    setReviewed((current) => ({ ...current, [id]: value }));
+    if (dataset.apiConnected) {
+      saveFollowUpApi(id, { reviewed: value }).catch(() => {});
+    }
+  };
   const openFollowUp = () => setPage('Follow-ups');
   const draftCount = Object.keys(drafts).length;
   const reviewedCount = Object.values(reviewed).filter(Boolean).length;
@@ -88,9 +110,11 @@ export default function App() {
   };
 
   const onAddCustomer = (customer: Customer) => {
-    const nextAdded = [customer, ...addedCustomers];
-    setAddedCustomers(nextAdded);
-    saveAddedCustomers(nextAdded);
+    if (!dataset.apiConnected) {
+      const nextAdded = [customer, ...addedCustomers];
+      setAddedCustomers(nextAdded);
+      saveAddedCustomers(nextAdded);
+    }
     setDataset((current) => {
       if (!current) return current;
       const customers = [customer, ...current.customers];

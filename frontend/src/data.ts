@@ -44,7 +44,28 @@ export type Dataset = {
     weekly: { labels: string[]; attendance: number[]; reschedules: number[] };
   };
   customers: Customer[];
+  drafts?: Record<string, string>;
+  reviewed?: Record<string, boolean>;
+  coaches?: string[];
+  apiConnected?: boolean;
 };
+
+export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
+
+export const apiClient = axios.create({
+  baseURL: API_BASE_URL || undefined,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 15000,
+});
+
+export function extractApiError(err: unknown, fallback = 'Request failed'): string {
+  if (axios.isAxiosError(err)) {
+    const data = err.response?.data as { error?: string } | undefined;
+    if (data?.error) return data.error;
+    if (err.message) return err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
 
 export const RISKS: Risk[] = ['At risk', 'Need attention', 'Active'];
 export const PACKAGES = ['Monthly', 'Quarterly', 'Annual'];
@@ -84,8 +105,20 @@ export const weeklyRate = (customer: Customer) =>
   customer.weekly.scheduled.map((total, i) => ratio(customer.weekly.attended[i], total));
 
 export async function loadDataset(): Promise<Dataset> {
+  if (API_BASE_URL) {
+    const response = await apiClient.get<Dataset>('/api/dataset');
+    return { ...response.data, apiConnected: true };
+  }
+  try {
+    const response = await apiClient.get<Dataset>('/api/dataset', { timeout: 3000 });
+    if (response.data && Array.isArray(response.data.customers)) {
+      return { ...response.data, apiConnected: true };
+    }
+  } catch {
+    // Backend API not running on same origin; fall back to static snapshot.
+  }
   const response = await axios.get<Dataset>('/data/customers.json');
-  return response.data;
+  return { ...response.data, apiConnected: false };
 }
 
 export function draftFor(customer: Customer): string {
@@ -227,4 +260,50 @@ export function saveAddedCustomers(customers: Customer[]): void {
   } catch {
     // Storage can be blocked; added customers still persist for this session.
   }
+}
+
+export type ScorePreview = {
+  probability: number;
+  risk: Risk;
+  ruleScore: number;
+  signals: Signal[];
+  derived: { attendanceRate: number };
+};
+
+export function toApiCustomerPayload(input: NewCustomerInput) {
+  return {
+    id: input.id.trim().toUpperCase(),
+    coachId: input.coachId.trim().toUpperCase(),
+    packageType: input.packageType,
+    personalTraining: input.personalTraining,
+    preferredVisitsPerWeek: Math.max(1, Math.round(input.preferredVisitsPerWeek)),
+    attendedSessions: Math.max(0, Math.round(input.attendedSessions)),
+    missedSessions: Math.max(0, Math.round(input.missedSessions)),
+    recentAttendanceRate: round3(clamp(input.recentAttendancePct / 100, 0, 1)),
+    daysSinceLastVisit: Math.max(0, Math.round(input.daysSinceLastVisit)),
+    maxConsecutiveAbsences: Math.max(0, Math.round(input.maxConsecutiveAbsences)),
+    packageUsageRatio: round3(clamp(input.packageUsagePct / 100, 0, 1)),
+    daysToPackageExpiry: Math.max(0, Math.round(input.daysToPackageExpiry)),
+    renewalCount: Math.max(0, Math.round(input.renewalCount)),
+    rescheduleCount: Math.max(0, Math.round(input.rescheduleCount)),
+    adminContactCount: Math.max(0, Math.round(input.adminContactCount)),
+    noResponseCount: Math.max(0, Math.round(input.noResponseCount)),
+  };
+}
+
+export async function createCustomerApi(input: NewCustomerInput): Promise<Customer> {
+  const response = await apiClient.post<{ customer: Customer }>('/api/customers', toApiCustomerPayload(input));
+  return response.data.customer;
+}
+
+export async function previewCustomerScoreApi(input: NewCustomerInput): Promise<ScorePreview> {
+  const response = await apiClient.post<ScorePreview>('/api/customers/preview-score', toApiCustomerPayload(input));
+  return response.data;
+}
+
+export async function saveFollowUpApi(
+  customerId: string,
+  payload: { draft?: string; reviewed?: boolean },
+): Promise<void> {
+  await apiClient.put(`/api/follow-ups/${encodeURIComponent(customerId)}`, payload);
 }

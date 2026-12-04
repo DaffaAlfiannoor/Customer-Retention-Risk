@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, Check, MessageSquareText, Search } from 'lucide-react';
-import type { Customer, Dataset, NewCustomerInput, Theme } from './data';
-import { buildCustomer, nextCustomerId, PACKAGES, pct, systemPrefersDark } from './data';
+import type { Customer, Dataset, NewCustomerInput, ScorePreview, Theme } from './data';
+import {
+  buildCustomer,
+  createCustomerApi,
+  extractApiError,
+  nextCustomerId,
+  PACKAGES,
+  pct,
+  previewCustomerScoreApi,
+  systemPrefersDark,
+} from './data';
 import { Modal, RiskBadge } from './components';
 
 type Notice = { key: string; icon: React.ReactNode; title: string; detail: string; customers: Customer[] };
@@ -218,18 +227,46 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
     noResponseCount: 0,
   }));
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [livePreview, setLivePreview] = useState<ScorePreview | null>(null);
 
-  const preview = useMemo(
+  const localPreview = useMemo(
     () => buildCustomer(form, dataset.meta.thresholds),
     [form, dataset.meta.thresholds],
   );
+
+  useEffect(() => {
+    if (!dataset.apiConnected || form.noResponseCount > form.adminContactCount) {
+      setLivePreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      previewCustomerScoreApi(form)
+        .then((res) => { if (!cancelled) setLivePreview(res); })
+        .catch(() => { if (!cancelled) setLivePreview(null); });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [dataset.apiConnected, form]);
+
+  const preview = livePreview
+    ? {
+        risk: livePreview.risk,
+        probability: livePreview.probability,
+        ruleScore: livePreview.ruleScore,
+        attendanceRate: livePreview.derived.attendanceRate,
+      }
+    : localPreview;
 
   const setNum = (key: keyof NewCustomerInput, value: string) => {
     const parsed = value === '' ? 0 : Number(value);
     setForm((current) => ({ ...current, [key]: Number.isNaN(parsed) ? 0 : parsed }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const cleanId = form.id.trim().toUpperCase();
     const cleanCoach = form.coachId.trim().toUpperCase();
@@ -245,7 +282,27 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
       setError('Coach ID is required.');
       return;
     }
-    onAdd(buildCustomer({ ...form, id: cleanId, coachId: cleanCoach }, dataset.meta.thresholds));
+    if (form.noResponseCount > form.adminContactCount) {
+      setError('Unanswered contacts cannot exceed admin contacts.');
+      return;
+    }
+
+    const payload = { ...form, id: cleanId, coachId: cleanCoach };
+    if (!dataset.apiConnected) {
+      onAdd(buildCustomer(payload, dataset.meta.thresholds));
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    try {
+      const created = await createCustomerApi(payload);
+      onAdd(created);
+    } catch (err) {
+      setError(extractApiError(err, 'Could not save customer to backend.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -360,8 +417,10 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
         {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="form-actions">
-          <button type="button" className="ghost-button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="primary-button">Save customer</button>
+          <button type="button" className="ghost-button" onClick={onClose} disabled={submitting}>Cancel</button>
+          <button type="submit" className="primary-button" disabled={submitting}>
+            {submitting ? 'Saving…' : 'Save customer'}
+          </button>
         </div>
       </form>
     </Modal>
