@@ -62,7 +62,8 @@ export default function App() {
   // Keep the URL in sync so every screen is linkable and capturable.
   useEffect(() => {
     const url = new URL(window.location.href);
-    url.searchParams.set('page', page);
+    if (page === 'Overview') url.searchParams.delete('page');
+    else url.searchParams.set('page', page);
     window.history.replaceState(null, '', url);
   }, [page]);
 
