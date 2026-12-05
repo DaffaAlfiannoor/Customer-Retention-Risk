@@ -81,7 +81,7 @@ export function SearchDialog({ dataset, onClose, onSelect }: {
     <Modal title="Search customers" subtitle="Type a customer ID or coach ID" onClose={onClose}>
       <label className="search-box modal-search">
         <Search size={15} />
-        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="CUST-00123 or COACH-007" />
+        <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="CUST-00123 or COACH-007" aria-label="Search customers" />
       </label>
       <div className="search-results">
         {results.map((c) => (
@@ -98,12 +98,13 @@ export function SearchDialog({ dataset, onClose, onSelect }: {
   );
 }
 
-export function SettingsDialog({ onClose, summary, pageSize, onPageSize, meta, theme, onTheme }: {
+export function SettingsDialog({ onClose, summary, pageSize, onPageSize, meta, theme, onTheme, apiConnected }: {
   onClose: () => void;
   summary: { total: number; drafts: number; reviewed: number; cutoff: string };
   pageSize: number; onPageSize: (value: number) => void;
   meta: Dataset['meta'];
   theme: Theme; onTheme: (value: Theme) => void;
+  apiConnected: boolean;
 }) {
   const [systemDark, setSystemDark] = useState(systemPrefersDark);
   useEffect(() => {
@@ -164,8 +165,9 @@ export function SettingsDialog({ onClose, summary, pageSize, onPageSize, meta, t
       <div className="settings-section">
         <h3>Data source</h3>
         <p className="settings-note">
-          Static export of <code>modeling_df.csv</code> scored by the saved model. Regenerate with
-          <code>python data_science/scripts/export_frontend_data.py</code>.
+          {apiConnected
+            ? 'Served live by the Express API from SQLite.'
+            : 'Static snapshot — the API is unreachable. Changes are stored in this browser only.'}
         </p>
       </div>
     </Modal>
@@ -177,7 +179,7 @@ export function HowItWorksDialog({ onClose, cutoff, horizon }: { onClose: () => 
     ['1 · Activity is recorded', 'Sessions, attendance, packages, reschedules and admin contacts are collected per customer.'],
     ['2 · Features are calculated', 'Attendance rate, recent rate, trend, absence streak, days since visit, package usage, reschedule rate, admin contacts.'],
     ['3 · Eight rules are checked', 'These rules are shown as supporting evidence in the customer detail.'],
-    ['4 · The model scores the customer', 'A Random Forest returns a probability from 0 to 100%.'],
+    ['4 · The model scores the customer', 'The trained model returns a probability from 0 to 100%.'],
     ['5 · A tier is assigned', 'Below 50% Active · 50–74% Need attention · 75%+ At risk.'],
     ['6 · An admin reviews', 'The queue ranks customers. The admin writes and reviews the follow-up.'],
   ];
@@ -229,6 +231,7 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [livePreview, setLivePreview] = useState<ScorePreview | null>(null);
+  const [previewError, setPreviewError] = useState('');
 
   const localPreview = useMemo(
     () => buildCustomer(form, dataset.meta.thresholds),
@@ -238,13 +241,24 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
   useEffect(() => {
     if (!dataset.apiConnected || form.noResponseCount > form.adminContactCount) {
       setLivePreview(null);
+      setPreviewError('');
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       previewCustomerScoreApi(form)
-        .then((res) => { if (!cancelled) setLivePreview(res); })
-        .catch(() => { if (!cancelled) setLivePreview(null); });
+        .then((res) => {
+          if (!cancelled) {
+            setLivePreview(res);
+            setPreviewError('');
+          }
+        })
+        .catch((reason) => {
+          if (!cancelled) {
+            setLivePreview(null);
+            setPreviewError(extractApiError(reason, 'Live preview unavailable.'));
+          }
+        });
     }, 300);
     return () => {
       cancelled = true;
@@ -413,6 +427,17 @@ export function AddCustomerDialog({ dataset, onClose, onAdd }: {
             <b>{pct(preview.attendanceRate)}</b>
           </div>
         </div>
+
+        {dataset.apiConnected && previewError && (
+          <p className="form-note" role="status">
+            Live preview unavailable — showing a local estimate. The saved customer will be scored by the server.
+          </p>
+        )}
+        {!dataset.apiConnected && (
+          <p className="form-note" role="status">
+            Offline — showing a local estimate. The saved customer will use the local fallback.
+          </p>
+        )}
 
         {error && <p className="form-error" role="alert">{error}</p>}
 

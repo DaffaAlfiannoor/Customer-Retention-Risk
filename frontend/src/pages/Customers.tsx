@@ -57,7 +57,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
         <div className="table-controls">
           <label className="search-box">
             <Search size={15} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search customer or coach id" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search customer or coach id" aria-label="Search customer or coach id" />
           </label>
           <div className="segmented">
             <button className={risk === 'All' ? 'filter active' : 'filter'} onClick={() => setRisk('All')}>All <b>{dataset.customers.length}</b></button>
@@ -67,7 +67,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
               </button>
             ))}
           </div>
-          <select value={pkg} onChange={(event) => setPkg(event.target.value)}>
+          <select value={pkg} onChange={(event) => setPkg(event.target.value)} aria-label="Filter by package">
             <option value="All">All packages</option>
             {PACKAGES.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
@@ -84,7 +84,18 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
             </thead>
             <tbody>
               {rows.map((c) => (
-                <tr key={c.id} className={selected.id === c.id ? 'selected' : undefined} onClick={() => onSelect(c)}>
+                <tr
+                  key={c.id}
+                  className={selected.id === c.id ? 'selected' : undefined}
+                  tabIndex={0}
+                  onClick={() => onSelect(c)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSelect(c);
+                    }
+                  }}
+                >
                   <td><strong>{c.id}</strong><span>{c.coachId}</span></td>
                   <td><RiskBadge risk={c.risk} /></td>
                   <td><span className="score-chip">{pct(c.probability)}</span></td>

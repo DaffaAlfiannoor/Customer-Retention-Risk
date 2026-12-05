@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Customer, Dataset, Theme } from './data';
-import { applyTheme, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
+import { applyTheme, extractApiError, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
 import type { Page } from './components';
 import { Sidebar, Topbar } from './components';
 import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
@@ -24,6 +24,7 @@ function pageFromUrl(): Page {
 export default function App() {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [page, setPage] = useState<Page>(pageFromUrl);
   const [selectedId, setSelectedId] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -89,7 +90,14 @@ export default function App() {
   }, []);
 
   if (error) {
-    return <div className="boot-state"><h1>Data not found</h1><p>{error}</p><code>python data_science/scripts/export_frontend_data.py</code></div>;
+    return (
+      <div className="boot-state">
+        <h1>Data not found</h1>
+        <p>{error}</p>
+        <code>cd backend && npm start</code>
+        <button className="primary-button" onClick={() => window.location.reload()}>Retry</button>
+      </div>
+    );
   }
   if (!dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
 
@@ -99,14 +107,18 @@ export default function App() {
     if (dataset.apiConnected) {
       window.clearTimeout(draftTimers.current[id]);
       draftTimers.current[id] = window.setTimeout(() => {
-        saveFollowUpApi(id, { draft: text }).catch(() => {});
+        saveFollowUpApi(id, { draft: text })
+          .then(() => setSaveError(''))
+          .catch((reason) => setSaveError(extractApiError(reason, 'Could not save follow-up draft.')));
       }, 500);
     }
   };
   const onReviewed = (id: string, value: boolean) => {
     setReviewed((current) => ({ ...current, [id]: value }));
     if (dataset.apiConnected) {
-      saveFollowUpApi(id, { reviewed: value }).catch(() => {});
+      saveFollowUpApi(id, { reviewed: value })
+        .then(() => setSaveError(''))
+        .catch((reason) => setSaveError(extractApiError(reason, 'Could not update review status.')));
     }
   };
   const openFollowUp = () => setPage('Follow-ups');
@@ -156,6 +168,17 @@ export default function App() {
           notificationsOpen={overlay === 'notifications'}
           navOpen={navOpen}
         />
+        {!dataset.apiConnected && (
+          <div className="banner banner-warning" role="status">
+            Offline snapshot — the API is unreachable. New customers and drafts stay in this browser only.
+          </div>
+        )}
+        {saveError && (
+          <div className="banner banner-error" role="alert">
+            <span>{saveError}</span>
+            <button type="button" onClick={() => setSaveError('')}>Dismiss</button>
+          </div>
+        )}
         {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} />}
         {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onOpenAddCustomer={() => setOverlay('add-customer')} />}
         {page === 'Follow-ups' && <FollowUps {...shared} />}
@@ -175,7 +198,7 @@ export default function App() {
           onClose={() => setOverlay(null)}
           summary={{ total: dataset.meta.totalCustomers, drafts: draftCount, reviewed: reviewedCount, cutoff: dataset.meta.cutoff }}
           pageSize={pageSize} onPageSize={setPageSize} meta={dataset.meta}
-          theme={theme} onTheme={setTheme}
+          theme={theme} onTheme={setTheme} apiConnected={Boolean(dataset.apiConnected)}
         />
       )}
       {overlay === 'how' && <HowItWorksDialog onClose={() => setOverlay(null)} cutoff={dataset.meta.cutoff} horizon={dataset.meta.horizon} />}

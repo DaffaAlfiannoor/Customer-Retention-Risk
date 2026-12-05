@@ -10,6 +10,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
 }) {
   const [riskFilter, setRiskFilter] = useState<'All' | Risk>('All');
   const [copied, setCopied] = useState('');
+  const [copyError, setCopyError] = useState('');
   const [limit, setLimit] = useState(20);
 
   const queue = useMemo(
@@ -23,9 +24,15 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
   const done = Object.values(reviewed).filter(Boolean).length;
 
   const copy = async (customer: Customer) => {
-    await navigator.clipboard?.writeText(drafts[customer.id] ?? draftFor(customer));
-    setCopied(customer.id);
-    setTimeout(() => setCopied(''), 1600);
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard is not available.');
+      await navigator.clipboard.writeText(drafts[customer.id] ?? draftFor(customer));
+      setCopied(customer.id);
+      setCopyError('');
+      setTimeout(() => setCopied(''), 1600);
+    } catch {
+      setCopyError('Could not copy to clipboard. Select the text and copy it manually.');
+    }
   };
 
   return (
@@ -40,6 +47,8 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
         <button className={riskFilter === 'At risk' ? 'filter active' : 'filter'} onClick={() => setRiskFilter('At risk')}>At risk <b>{queue.filter((c) => c.risk === 'At risk').length}</b></button>
         <button className={riskFilter === 'Need attention' ? 'filter active' : 'filter'} onClick={() => setRiskFilter('Need attention')}>Need attention <b>{queue.filter((c) => c.risk === 'Need attention').length}</b></button>
       </div>
+
+      {copyError && <p className="form-error" role="alert">{copyError}</p>}
 
       <div className="followup-list">
         {shown.slice(0, limit).map((c) => {
@@ -62,7 +71,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
                 <span>Expires <b>{c.daysToPackageExpiry}d</b></span>
               </div>
               {text
-                ? <textarea value={text} onChange={(event) => onDraft(c.id, event.target.value)} />
+                ? <textarea value={text} onChange={(event) => onDraft(c.id, event.target.value)} aria-label={`Follow-up draft for ${c.id}`} />
                 : <p className="followup-hint">Signals: {c.signals.slice(0, 2).map((s) => s.label.toLowerCase()).join(' · ') || 'none'}</p>}
               <div className="followup-actions">
                 {text

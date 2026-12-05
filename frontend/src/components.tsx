@@ -88,11 +88,11 @@ export function Topbar({ onSearch, onNotifications, onSettings, notificationCoun
         <div className="mobile-brand"><div className="brand-mark"><Dumbbell size={17} /></div><b>gymnasyum<span className="brand-dot">.</span></b></div>
       </div>
       <div className="topbar-actions">
-        <button className="icon-button" onClick={onSearch} title="Search customers"><Search size={18} /></button>
-        <button className={notificationsOpen ? 'icon-button notification active' : 'icon-button notification'} onClick={onNotifications} title="Notifications">
+        <button className="icon-button" onClick={onSearch} title="Search customers" aria-label="Search customers"><Search size={18} /></button>
+        <button className={notificationsOpen ? 'icon-button notification active' : 'icon-button notification'} onClick={onNotifications} title="Notifications" aria-label="Notifications" aria-expanded={notificationsOpen} aria-haspopup="dialog">
           <Bell size={18} />{notificationCount > 0 && <i />}
         </button>
-        <button className="avatar" onClick={onSettings} title="Settings">AN</button>
+        <button className="avatar" onClick={onSettings} title="Settings" aria-label="Settings">AN</button>
       </div>
     </header>
   );
@@ -101,16 +101,32 @@ export function Topbar({ onSearch, onNotifications, onSettings, notificationCoun
 export function Modal({ title, subtitle, onClose, children }: {
   title: string; subtitle?: string; onClose: () => void; children: React.ReactNode;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal panel" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
+    <dialog
+      ref={dialogRef}
+      className="modal-dialog"
+      aria-label={title}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="modal panel">
         <div className="modal-head">
           <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
           <button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -258,8 +274,17 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
   reviewed: boolean; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const copyDraft = () => {
-    if (draft) navigator.clipboard?.writeText(draft);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const copyDraft = async () => {
+    if (!draft) return;
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard is not available.');
+      await navigator.clipboard.writeText(draft);
+      setCopyState('copied');
+      setTimeout(() => setCopyState('idle'), 1600);
+    } catch {
+      setCopyState('error');
+    }
     setMenuOpen(false);
   };
   return (
@@ -289,7 +314,10 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
               </div>
             )}
           </div>
-          <button className="primary-button" onClick={() => onDraft(customer.id, draftFor(customer))}><Sparkles size={16} /> Generate follow-up</button>
+          <button className="primary-button" onClick={() => {
+            if (draft && !window.confirm('Replace the current follow-up draft?')) return;
+            onDraft(customer.id, draftFor(customer));
+          }}><Sparkles size={16} /> {draft ? 'Regenerate follow-up' : 'Generate follow-up'}</button>
         </div>
       </div>
       <div className="detail-grid">
@@ -321,7 +349,7 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
             <span><Sparkles size={13} /> {reviewed ? 'Reviewed' : 'Template draft'}</span>
           </div>
           {draft
-            ? <textarea value={draft} onChange={(event) => onDraft(customer.id, event.target.value)} />
+            ? <textarea value={draft} onChange={(event) => onDraft(customer.id, event.target.value)} aria-label="Follow-up draft" />
             : (
               <div className="draft-placeholder">
                 <Sparkles size={20} />
@@ -331,7 +359,9 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
             )}
           {draft && (
             <div className="draft-actions">
-              <button className="secondary-button" onClick={() => navigator.clipboard?.writeText(draft)}>Copy</button>
+              <button className="secondary-button" onClick={copyDraft}>
+                {copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'Copy'}
+              </button>
               <button className="secondary-button" onClick={() => onReviewed(customer.id, !reviewed)}>
                 {reviewed ? 'Mark unreviewed' : 'Mark reviewed'}
               </button>

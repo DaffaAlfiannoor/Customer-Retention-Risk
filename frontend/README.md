@@ -2,7 +2,7 @@
 
 Web dashboard untuk memantau risiko customer Gymnasyum dan menyusun antrean follow-up admin.
 
-React 19 + TypeScript + Vite. Tanpa backend: seluruh data disajikan statis dari satu file JSON.
+React 19 + TypeScript + Vite. Data disajikan oleh Express API (SQLite); ada snapshot statis sebagai fallback.
 
 ---
 
@@ -35,16 +35,16 @@ Setiap halaman punya URL sendiri lewat query `?page=`, sehingga bisa di-bookmark
 
 ## Data
 
-Satu file: `public/data/customers.json` (2,4 MB, 3.000 customer). Dimuat sekali saat aplikasi dibuka lewat `fetch('/data/customers.json')`.
+Sumber utama: `GET /api/v1/dataset` dari backend Express. Backend membaca SQLite `backend/data/gymnasyum.db` (3.000+ customer) dan mengembalikan customer, draft, serta status reviewed.
 
-Diperbarui dengan menjalankan pipeline dari repo data science:
+Fallback: `public/data/customers.json` (snapshot statis) dipakai hanya kalau API tidak bisa dihubungi.
+
+Snapshot diperbarui dengan menjalankan pipeline dari repo data science, lalu membangun ulang frontend:
 
 ```bash
-python data_science/scripts/export_frontend_data.py
+python scripts/export_frontend_data.py
 npm run build
 ```
-
-File itu **snapshot beku**. Kalau data atau model berubah, jalankan ulang perintah di atas — website tidak memperbarui dirinya sendiri.
 
 ### Skema ringkas
 
@@ -54,7 +54,7 @@ File itu **snapshot beku**. Kalau data atau model berubah, jalankan ulang perint
     "cutoff": "2025-03-31",
     "horizon": "2025-04-01..2025-04-27",
     "totalCustomers": 3000,
-    "modelName": "Random Forest - semua fitur",
+    "modelName": "Logistic Regression (risk_model.joblib)",
     "modelMetrics": { "PR-AUC": 0.828, "Recall": 0.806, ... },
     "thresholds": { "activeBelow": 0.5, "atRiskAbove": 0.75 },
     "weekly": { "labels": [...], "attendance": [...], "reschedules": [...] }
@@ -79,7 +79,7 @@ File itu **snapshot beku**. Kalau data atau model berubah, jalankan ulang perint
 
 ## Klasifikasi risiko
 
-Skor utama berasal dari **model Random Forest** (20 fitur, 200 pohon) yang tersimpan di `data_science/model_artifacts/best_model.joblib`. Prediksi dijalankan sekali saat export, hasilnya dibekukan sebagai `probability`.
+Skor utama berasal dari **model Logistic Regression** (20 fitur) yang tersimpan di `risk_model.joblib` dan diekspor ke `backend/model.json`. Backend menjalankan prediksi live untuk setiap customer baru.
 
 Tier ditentukan dari probabilitas:
 
@@ -152,17 +152,16 @@ Mengikuti preferensi sistem secara default. Override manual (System / Light / Da
 ## Batasan
 
 - **Data sintetis.** Tidak merepresentasikan customer Gymnasyum sebenarnya.
-- **Tanpa backend.** Tidak ada auth, CRUD, atau penyimpanan permanen. Draft dan status reviewed hilang saat refresh.
+- **Tanpa auth.** Siapa pun yang bisa mengakses API dapat menambah, mengubah, atau menghapus customer.
 - **Draft follow-up adalah template** yang diisi dari data customer — bukan keluaran Generative AI.
 - **Model binary.** `probability` adalah peluang perlu follow-up, bukan peluang churn 3 kelas. Ambang 75% untuk "At risk" adalah keputusan desain, bukan angka dari notebook.
-- **Data statis.** Perlu export ulang setiap kali dataset atau model berubah.
+- **Snapshot fallback.** `public/data/customers.json` tidak ikut berubah saat data di database berubah; export ulang kalau ingin memperbarui fallback.
 
 ---
 
 ## Deploy
 
-Static site. Di Vercel/Netlify set root directory ke `frontend`, build command `npm run build`, output `dist`.
+- Frontend: Netlify/Vercel, root directory `frontend`, build `npm run build`, output `dist`. Set `VITE_API_URL` ke URL backend Express.
+- Backend: Render, root directory `backend`, build `npm install`, start `node server.js`, Node 22+, set `CORS_ORIGIN` ke origin frontend.
 
 Yang di-commit: `index.html`, `package.json`, `package-lock.json`, `tsconfig.json`, `src/`, `public/data/customers.json`. Yang tidak: `node_modules/`, `dist/`, `*.tsbuildinfo` (lihat `.gitignore`).
-
-> `package.json` saat ini memakai `"latest"` untuk dependency. Sebaiknya dikunci ke versi di `package-lock.json` (react 19.3.1, vite 8.3.5, typescript 7.0.2, lucide-react 1.67.0) sebelum deploy.

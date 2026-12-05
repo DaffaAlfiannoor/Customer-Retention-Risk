@@ -65,7 +65,7 @@ export function Activity({ dataset }: { dataset: Dataset }) {
         <div className="pulse-panel panel">
           <div className="panel-header">
             <div><h2>Weekly attendance by tier</h2><p>{tier} customers vs. the whole base</p></div>
-            <select value={tier} onChange={(event) => setTier(event.target.value as Risk)}>
+            <select value={tier} onChange={(event) => setTier(event.target.value as Risk)} aria-label="Risk tier">
               {RISKS.map((risk) => <option key={risk} value={risk}>{risk}</option>)}
             </select>
           </div>
