@@ -1,0 +1,22 @@
+{
+  "name": "gymnasyum-pulse-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Express API for Gymnasyum Pulse customer retention",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "joi": "^18.3.2"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2"
+  }
+}
