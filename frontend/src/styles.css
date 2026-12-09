@@ -236,3 +236,4 @@ button.avatar{border:0}
 html,body,.app{overflow-x:clip!important}
 .sidebar-close{display:none!important}
 @media(max-width:720px){.sidebar-close{display:grid!important;place-items:center}}
+.studio-label{margin:28px 12px 10px!important}

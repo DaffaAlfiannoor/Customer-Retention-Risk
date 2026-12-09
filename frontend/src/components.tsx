@@ -44,7 +44,6 @@ export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSetti
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => { onHowItWorks(); onCloseMobile(); }}><CircleHelp size={18} /><span>{t.howItWorks}</span></button>
-          <button className="nav-item" onClick={() => { onSettings(); onCloseMobile(); }}><Settings size={18} /><span>{t.settings}</span></button>
           <div className="user-wrap">
             {userMenuOpen && (
               <div className="user-menu panel" role="menu">
