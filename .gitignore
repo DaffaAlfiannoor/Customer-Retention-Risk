@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Local Claude configuration
 .claude/
 
@@ -20,46 +19,8 @@ __pycache__/
 *$py.class
 .ipynb_checkpoints/
 
-=======
-# Dependencies
 node_modules/
-
-# Build output (rebuilt on deploy)
 dist/
-dist-ssr/
-
-# TypeScript incremental build cache
 *.tsbuildinfo
-
-# Vite cache
-.vite/
-
-# Logs
-logs/
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Environment files (may hold secrets)
 .env
-.env.*
-!.env.example
-
-# Editor and OS files
-.vscode/*
-!.vscode/extensions.json
-.idea/
-.DS_Store
-Thumbs.db
-
-# Playwright / test artifacts
-.playwright-mcp/
-test-results/
-playwright-report/
-
-# Note: public/data/customers.json IS committed on purpose —
-# it is the deployed dataset produced by
-# data_science/scripts/export_frontend_data.py
->>>>>>> b878e1a (Frontend)
+.env.local
