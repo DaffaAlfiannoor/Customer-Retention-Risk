@@ -1,98 +1,149 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Activity, ArrowUpRight, Bell, CalendarDays, ChevronRight, CircleHelp, ClipboardList,
-  Dumbbell, HeartPulse, LayoutDashboard, Menu, MessageSquareText, MoreHorizontal, Search,
-  Settings, Sparkles, Users, X, Zap,
+  Dumbbell, HeartPulse, LayoutDashboard, LogOut, Menu, MessageSquareText, Moon, MoreHorizontal, Search,
+  Settings, Sparkles, Sun, Users, X, Zap,
 } from 'lucide-react';
 import type { Customer, Dataset, Risk, Signal } from './data';
 import { draftFor, pct, RISKS, weeklyRate } from './data';
+import type { Lang } from './i18n';
+import { COPY, packageLabel, riskLabel } from './i18n';
 
 export type Page = 'Overview' | 'Customers' | 'Follow-ups' | 'Activity';
 
-export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings, navOpen, onNavClose }: {
+export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings, onLogout, mobileOpen, onCloseMobile, lang }: {
   page: Page; onNavigate: (p: Page) => void; followUpCount: number;
-  onHowItWorks: () => void; onSettings: () => void;
-  navOpen: boolean; onNavClose: () => void;
+  onHowItWorks: () => void; onSettings: () => void; onLogout: () => void;
+  mobileOpen: boolean; onCloseMobile: () => void; lang: Lang;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (navOpen && !dialog.open) dialog.showModal();
-    if (!navOpen && dialog.open) dialog.close();
-  }, [navOpen]);
-
-  const close = () => dialogRef.current?.close();
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const t = COPY[lang].nav;
   const items: [Page, typeof LayoutDashboard][] = [
     ['Overview', LayoutDashboard], ['Customers', Users], ['Follow-ups', MessageSquareText], ['Activity', Activity],
   ];
-  const content = (
-    <>
-      <div className="brand"><div className="brand-mark"><Dumbbell size={19} /></div><span>gymnasyum<span className="brand-dot">.</span></span></div>
-      <div className="studio-label">STUDIO PULSE</div>
-      <nav aria-label="Primary">
-        {items.map(([label, Icon]) => (
-          <button
-            key={label}
-            className={page === label ? 'nav-item active' : 'nav-item'}
-            aria-current={page === label ? 'page' : undefined}
-            onClick={() => { close(); onNavigate(label); }}
-          >
-            <Icon size={18} /><span>{label}</span>
-            {label === 'Follow-ups' && followUpCount > 0 && <em>{followUpCount}</em>}
-          </button>
-        ))}
-      </nav>
-      <div className="sidebar-bottom">
-        <button className="nav-item" onClick={() => { close(); onHowItWorks(); }}><CircleHelp size={18} /><span>How it works</span></button>
-        <button className="nav-item" onClick={() => { close(); onSettings(); }}><Settings size={18} /><span>Settings</span></button>
-        <div className="user">
-          <div className="avatar avatar-small">AN</div>
-          <div><strong>Andi Nurhayati</strong><small>Admin</small></div>
-          <MoreHorizontal size={17} />
-        </div>
-      </div>
-    </>
-  );
+  const handleNav = (target: Page) => {
+    onNavigate(target);
+    onCloseMobile();
+  };
   return (
     <>
-      <aside className="sidebar">{content}</aside>
-      <dialog
-        id="mobile-nav"
-        ref={dialogRef}
-        className="mobile-drawer"
-        aria-label="Navigation"
-        onClose={onNavClose}
-        onClick={(event) => { if (event.target === event.currentTarget) close(); }}
-      >
-        <div className="drawer-sheet">
-          <button className="drawer-close" aria-label="Close menu" onClick={close}><X size={18} /></button>
-          {content}
+      {mobileOpen && <div className="sidebar-backdrop" onClick={onCloseMobile} aria-hidden="true" />}
+      <aside className={mobileOpen ? 'sidebar open' : 'sidebar'}>
+        <div className="sidebar-top">
+          <div className="brand"><div className="brand-mark"><Dumbbell size={19} /></div><span>gymnasyum<span className="brand-dot">.</span></span></div>
+          <button className="sidebar-close" onClick={onCloseMobile} aria-label="Close navigation"><X size={18} /></button>
         </div>
-      </dialog>
+        <div className="studio-label">STUDIO PULSE</div>
+        <nav>
+          {items.map(([label, Icon]) => (
+            <button key={label} className={page === label ? 'nav-item active' : 'nav-item'} onClick={() => handleNav(label)}>
+              <Icon size={18} /><span>{t[label]}</span>
+              {label === 'Follow-ups' && followUpCount > 0 && <em>{followUpCount}</em>}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <button className="nav-item" onClick={() => { onHowItWorks(); onCloseMobile(); }}><CircleHelp size={18} /><span>{t.howItWorks}</span></button>
+          <button className="nav-item" onClick={() => { onSettings(); onCloseMobile(); }}><Settings size={18} /><span>{t.settings}</span></button>
+          <div className="user-wrap">
+            {userMenuOpen && (
+              <div className="user-menu panel" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onCloseMobile();
+                    onLogout();
+                  }}
+                >
+                  <LogOut size={14} />
+                  <span>{t.logout}</span>
+                </button>
+              </div>
+            )}
+            <div className="user">
+              <div className="avatar avatar-small">AN</div>
+              <div><strong>Andi Nurhayati</strong><small>{t.role}</small></div>
+              <button
+                type="button"
+                className="user-more"
+                onClick={() => setUserMenuOpen((open) => !open)}
+                aria-label="User menu"
+                aria-expanded={userMenuOpen}
+              >
+                <MoreHorizontal size={17} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
     </>
   );
 }
 
-export function Topbar({ onSearch, onNotifications, onSettings, notificationCount, notificationsOpen, onMenu, navOpen }: {
-  onSearch: () => void; onNotifications: () => void; onSettings: () => void;
+export function Topbar({
+  onOpenMenu, onSearch, onNotifications, notificationCount, notificationsOpen,
+  lang, onLangChange, isDark, onToggleTheme,
+}: {
+  onOpenMenu: () => void; onSearch: () => void; onNotifications: () => void;
   notificationCount: number; notificationsOpen: boolean;
-  onMenu: () => void; navOpen: boolean;
+  lang: Lang; onLangChange: (next: Lang) => void; isDark: boolean; onToggleTheme: () => void;
 }) {
+  const [langOpen, setLangOpen] = useState(false);
+  const t = COPY[lang].topbar;
   return (
     <header className="topbar">
-      <div className="mobile-head">
-        <button className="icon-button menu-trigger" onClick={onMenu} aria-label="Menu" aria-expanded={navOpen} aria-controls="mobile-nav">
-          <Menu size={18} />
-        </button>
-        <div className="mobile-brand"><div className="brand-mark"><Dumbbell size={17} /></div><b>gymnasyum<span className="brand-dot">.</span></b></div>
+      <div className="mobile-brand">
+        <button className="icon-button mobile-menu-btn" onClick={onOpenMenu} aria-label="Open navigation"><Menu size={20} /></button>
+        <div className="brand-mark"><Dumbbell size={17} /></div><b>gymnasyum<span className="brand-dot">.</span></b>
       </div>
       <div className="topbar-actions">
-        <button className="icon-button" onClick={onSearch} title="Search customers" aria-label="Search customers"><Search size={18} /></button>
-        <button className={notificationsOpen ? 'icon-button notification active' : 'icon-button notification'} onClick={onNotifications} title="Notifications" aria-label="Notifications" aria-expanded={notificationsOpen} aria-haspopup="dialog">
+        <button className="icon-button" onClick={onSearch} title={t.search} aria-label={t.search}><Search size={18} /></button>
+        <button
+          className={notificationsOpen ? 'icon-button notification active' : 'icon-button notification'}
+          onClick={onNotifications} title={t.notifications} aria-label={t.notifications}
+        >
           <Bell size={18} />{notificationCount > 0 && <i />}
         </button>
-        <button className="avatar" onClick={onSettings} title="Settings" aria-label="Settings">AN</button>
+        <div className="lang-wrap">
+          <button
+            type="button"
+            className="lang-button"
+            onClick={() => setLangOpen((open) => !open)}
+            title={t.language}
+            aria-expanded={langOpen}
+          >
+            {lang.toUpperCase()}
+          </button>
+          {langOpen && (
+            <div className="lang-menu panel" role="menu">
+              <button
+                type="button"
+                className={lang === 'id' ? 'active' : undefined}
+                onClick={() => { onLangChange('id'); setLangOpen(false); }}
+              >
+                <strong>ID</strong><span>Bahasa Indonesia</span>
+              </button>
+              <button
+                type="button"
+                className={lang === 'en' ? 'active' : undefined}
+                onClick={() => { onLangChange('en'); setLangOpen(false); }}
+              >
+                <strong>EN</strong><span>English</span>
+              </button>
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          className="icon-button theme-toggle"
+          onClick={onToggleTheme}
+          title={isDark ? t.switchToLight : t.switchToDark}
+          aria-label={isDark ? t.switchToLight : t.switchToDark}
+        >
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
       </div>
     </header>
   );
@@ -101,32 +152,16 @@ export function Topbar({ onSearch, onNotifications, onSettings, notificationCoun
 export function Modal({ title, subtitle, onClose, children }: {
   title: string; subtitle?: string; onClose: () => void; children: React.ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    return () => {
-      if (dialog?.open) dialog.close();
-    };
-  }, []);
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="modal-dialog"
-      aria-label={title}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-    >
-      <div className="modal panel">
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal panel" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
           <button className="icon-button" onClick={onClose} aria-label="Close"><X size={17} /></button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </dialog>
+    </div>
   );
 }
 
@@ -139,8 +174,8 @@ export function PageHeading({ eyebrow, title, lede, action }: { eyebrow: string;
   );
 }
 
-export function RiskBadge({ risk }: { risk: Risk }) {
-  return <span className={`risk risk-${risk.toLowerCase().replace(' ', '-')}`}><span className="risk-dot" />{risk}</span>;
+export function RiskBadge({ risk, lang = 'en' }: { risk: Risk; lang?: Lang }) {
+  return <span className={`risk risk-${risk.toLowerCase().replace(' ', '-')}`}><span className="risk-dot" />{riskLabel(risk, lang)}</span>;
 }
 
 export function MiniTrend({ points }: { points: number[] }) {
@@ -209,22 +244,23 @@ export function BarList({ title, subtitle, rows }: { title: string; subtitle?: s
   );
 }
 
-export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedId, limit, title = 'Attention queue', subtitle = 'Customers worth a closer look' }: {
+export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedId, limit, lang = 'en' }: {
   customers: Customer[]; riskFilter: 'All' | Risk; onRiskFilter: (r: 'All' | Risk) => void;
-  onSelect: (c: Customer) => void; selectedId?: string; limit?: number; title?: string; subtitle?: string;
+  onSelect: (c: Customer) => void; selectedId?: string; limit?: number; lang?: Lang;
 }) {
+  const t = COPY[lang].queue;
   const counts = RISKS.filter((risk) => customers.some((c) => c.risk === risk)).map((risk) => [risk, customers.filter((c) => c.risk === risk).length] as const);
   const shown = customers.filter((c) => riskFilter === 'All' || c.risk === riskFilter);
   return (
     <div className="queue-panel panel">
       <div className="panel-header">
-        <div><h2>{title}</h2><p>{subtitle}</p></div>
-        <span className="queue-total">{customers.length} in queue</span>
+        <div><h2>{t.title}</h2><p>{t.subtitle}</p></div>
+        <span className="queue-total">{t.inQueue(customers.length)}</span>
       </div>
       <div className="filter-row">
-        <button className={riskFilter === 'All' ? 'filter active' : 'filter'} onClick={() => onRiskFilter('All')}>All <b>{customers.length}</b></button>
+        <button className={riskFilter === 'All' ? 'filter active' : 'filter'} onClick={() => onRiskFilter('All')}>{t.all} <b>{customers.length}</b></button>
         {counts.map(([risk, count]) => (
-          <button key={risk} className={riskFilter === risk ? 'filter active' : 'filter'} onClick={() => onRiskFilter(risk)}>{risk} <b>{count}</b></button>
+          <button key={risk} className={riskFilter === risk ? 'filter active' : 'filter'} onClick={() => onRiskFilter(risk)}>{riskLabel(risk, lang)} <b>{count}</b></button>
         ))}
       </div>
       <div className="customer-list">
@@ -235,18 +271,18 @@ export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedI
             </div>
             <div className="customer-main">
               <strong>{c.id}</strong>
-              <span>{c.packageType} · {c.coachId}</span>
+              <span>{packageLabel(c.packageType, lang)} · {c.coachId}</span>
             </div>
             <div className="customer-signal">
-              <RiskBadge risk={c.risk} />
-              <small>{c.signals.length ? c.signals[0].label : 'No rule signals raised'}</small>
+              <RiskBadge risk={c.risk} lang={lang} />
+              <small>{c.signals.length ? c.signals[0].label : t.noSignals}</small>
             </div>
             <span className="score-chip">{pct(c.probability)}</span>
             <MiniTrend points={weeklyRate(c)} />
             <ChevronRight size={17} className="chevron" />
           </button>
         ))}
-        {shown.length === 0 && <p className="empty-note">No customers in this segment.</p>}
+        {shown.length === 0 && <p className="empty-note">{t.empty}</p>}
       </div>
     </div>
   );
@@ -255,7 +291,7 @@ export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedI
 const SIGNAL_ICONS = [Activity, CalendarDays, ClipboardList, Zap];
 const SIGNAL_TONES = ['coral', 'yellow', 'blue', 'coral'];
 
-function SignalRow({ signal, index }: { signal: Signal; index: number }) {
+function SignalRow({ signal, index, valueLabel }: { signal: Signal; index: number; valueLabel: string }) {
   const Icon = SIGNAL_ICONS[index % SIGNAL_ICONS.length];
   const tone = SIGNAL_TONES[index % SIGNAL_TONES.length];
   const isRatio = signal.key.includes('attendance') || signal.key.includes('usage') || signal.key.includes('reschedule');
@@ -264,27 +300,19 @@ function SignalRow({ signal, index }: { signal: Signal; index: number }) {
   return (
     <div>
       <span className={`evidence-icon ${tone}`}><Icon size={16} /></span>
-      <div><strong>{signal.label}</strong><p>Current value: {value}</p></div>
+      <div><strong>{signal.label}</strong><p>{valueLabel}: {value}</p></div>
     </div>
   );
 }
 
-export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed, onOpenFollowUp }: {
+export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed, onOpenFollowUp, lang = 'en' }: {
   customer: Customer; draft: string; onDraft: (id: string, text: string) => void;
-  reviewed: boolean; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void;
+  reviewed: boolean; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void; lang?: Lang;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
-  const copyDraft = async () => {
-    if (!draft) return;
-    try {
-      if (!navigator.clipboard) throw new Error('Clipboard is not available.');
-      await navigator.clipboard.writeText(draft);
-      setCopyState('copied');
-      setTimeout(() => setCopyState('idle'), 1600);
-    } catch {
-      setCopyState('error');
-    }
+  const t = COPY[lang].detail;
+  const copyDraft = () => {
+    if (draft) navigator.clipboard?.writeText(draft);
     setMenuOpen(false);
   };
   return (
@@ -295,8 +323,8 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
             {customer.id.slice(-3)}
           </div>
           <div>
-            <div className="detail-title"><h2>{customer.id}</h2><RiskBadge risk={customer.risk} /></div>
-            <p>{customer.packageType} package · coach {customer.coachId} · model score {pct(customer.probability)}</p>
+            <div className="detail-title"><h2>{customer.id}</h2><RiskBadge risk={customer.risk} lang={lang} /></div>
+            <p>{packageLabel(customer.packageType, lang)} {t.packageLabel} · {t.coachLabel} {customer.coachId} · {t.modelScore} {pct(customer.probability)}</p>
           </div>
         </div>
         <div className="detail-actions">
@@ -306,69 +334,64 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
             </button>
             {menuOpen && (
               <div className="mini-menu panel">
-                <button onClick={copyDraft} disabled={!draft}>Copy draft</button>
+                <button onClick={copyDraft} disabled={!draft}>{t.copyDraft}</button>
                 <button onClick={() => { onReviewed(customer.id, !reviewed); setMenuOpen(false); }} disabled={!draft}>
-                  {reviewed ? 'Mark unreviewed' : 'Mark reviewed'}
+                  {reviewed ? t.markUnreviewed : t.markReviewed}
                 </button>
-                <button onClick={() => { onOpenFollowUp(); setMenuOpen(false); }}>Open in Follow-ups</button>
+                <button onClick={() => { onOpenFollowUp(); setMenuOpen(false); }}>{t.openInFollowups}</button>
               </div>
             )}
           </div>
-          <button className="primary-button" onClick={() => {
-            if (draft && !window.confirm('Replace the current follow-up draft?')) return;
-            onDraft(customer.id, draftFor(customer));
-          }}><Sparkles size={16} /> {draft ? 'Regenerate follow-up' : 'Generate follow-up'}</button>
+          <button className="primary-button" onClick={() => onDraft(customer.id, draftFor(customer))}><Sparkles size={16} /> {t.generateFollowUp}</button>
         </div>
       </div>
       <div className="detail-grid">
         <div className="evidence">
-          <h3>Why this signal?</h3>
-          <p className="muted">Supporting evidence from the 8 priority rules, plus the model score. It is a prioritisation cue, not a final diagnosis.</p>
+          <h3>{t.whyTitle}</h3>
+          <p className="muted">{t.whyDesc}</p>
           <div className="model-score">
-            <div><span>Model follow-up likelihood</span><b>{pct(customer.probability)}</b></div>
+            <div><span>{t.likelihood}</span><b>{pct(customer.probability)}</b></div>
             <div className="meter"><i style={{ width: `${Math.round(customer.probability * 100)}%` }} /></div>
-            <small>{customer.ruleScore} of 8 rules also fired</small>
+            <small>{t.rulesFired(customer.ruleScore)}</small>
           </div>
           <div className="evidence-items">
             {customer.signals.length > 0
-              ? customer.signals.map((signal, index) => <SignalRow key={signal.key} signal={signal} index={index} />)
-              : <p className="empty-note">No signal fired — this customer looks steady.</p>}
+              ? customer.signals.map((signal, index) => <SignalRow key={signal.key} signal={signal} index={index} valueLabel={t.currentValue} />)
+              : <p className="empty-note">{t.noSignal}</p>}
           </div>
           <div className="fact-grid">
-            <div><span>Attendance</span><b>{pct(customer.attendanceRate)}</b></div>
-            <div><span>Last 30 days</span><b>{pct(customer.recentAttendanceRate)}</b></div>
-            <div><span>Last visit</span><b>{customer.daysSinceLastVisit}d ago</b></div>
-            <div><span>Package used</span><b>{pct(customer.packageUsageRatio)}</b></div>
-            <div><span>Expires in</span><b>{customer.daysToPackageExpiry}d</b></div>
-            <div><span>Reschedules</span><b>{customer.rescheduleCount}</b></div>
+            <div><span>{t.attendance}</span><b>{pct(customer.attendanceRate)}</b></div>
+            <div><span>{t.last30d}</span><b>{pct(customer.recentAttendanceRate)}</b></div>
+            <div><span>{t.lastVisit}</span><b>{customer.daysSinceLastVisit}d {t.ago}</b></div>
+            <div><span>{t.packageUsed}</span><b>{pct(customer.packageUsageRatio)}</b></div>
+            <div><span>{t.expiresIn}</span><b>{customer.daysToPackageExpiry}d</b></div>
+            <div><span>{t.reschedules}</span><b>{customer.rescheduleCount}</b></div>
           </div>
         </div>
         <div className="draft">
           <div className="draft-heading">
-            <h3>Suggested follow-up</h3>
-            <span><Sparkles size={13} /> {reviewed ? 'Reviewed' : 'Template draft'}</span>
+            <h3>{t.suggestedTitle}</h3>
+            <span><Sparkles size={13} /> {reviewed ? t.reviewed : t.templateDraft}</span>
           </div>
           {draft
-            ? <textarea value={draft} onChange={(event) => onDraft(customer.id, event.target.value)} aria-label="Follow-up draft" />
+            ? <textarea value={draft} onChange={(event) => onDraft(customer.id, event.target.value)} />
             : (
               <div className="draft-placeholder">
                 <Sparkles size={20} />
-                <p>Generate a message from this<br />customer's own activity data.</p>
-                <button className="secondary-button" onClick={() => onDraft(customer.id, draftFor(customer))}>Create draft</button>
+                <p>{t.placeholder}</p>
+                <button className="secondary-button" onClick={() => onDraft(customer.id, draftFor(customer))}>{t.createDraft}</button>
               </div>
             )}
           {draft && (
             <div className="draft-actions">
-              <button className="secondary-button" onClick={copyDraft}>
-                {copyState === 'copied' ? 'Copied' : copyState === 'error' ? 'Copy failed' : 'Copy'}
-              </button>
+              <button className="secondary-button" onClick={() => navigator.clipboard?.writeText(draft)}>{t.copy}</button>
               <button className="secondary-button" onClick={() => onReviewed(customer.id, !reviewed)}>
-                {reviewed ? 'Mark unreviewed' : 'Mark reviewed'}
+                {reviewed ? t.markUnreviewed : t.markReviewed}
               </button>
-              <button className="text-link" onClick={onOpenFollowUp}>Open in Follow-ups <ArrowUpRight size={13} /></button>
+              <button className="text-link" onClick={onOpenFollowUp}>{t.openInFollowups} <ArrowUpRight size={13} /></button>
             </div>
           )}
-          <small>Template filled from this customer's data — not AI-generated. Review before sending.</small>
+          <small>{t.note}</small>
         </div>
       </div>
     </section>

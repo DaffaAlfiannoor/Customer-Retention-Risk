@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import type { Dataset, Risk } from '../data';
 import { pct, RISKS, PACKAGES } from '../data';
+import type { Lang } from '../i18n';
+import { COPY, formatDate, packageLabel, riskLabel } from '../i18n';
 import { BarList, LineChart, PageHeading, RiskBadge } from '../components';
 
-export function Activity({ dataset }: { dataset: Dataset }) {
+export function Activity({ dataset, lang, latestDate }: { dataset: Dataset; lang: Lang; latestDate: string }) {
   const [tier, setTier] = useState<Risk>('At risk');
   const customers = dataset.customers;
   const labels = dataset.meta.weekly.labels;
+  const t = COPY[lang].activity;
+  const dateLabel = formatDate(latestDate, lang);
 
   const tierSeries = useMemo(
     () => labels.map((_, week) => {
@@ -31,14 +35,14 @@ export function Activity({ dataset }: { dataset: Dataset }) {
   }, [customers]);
 
   const tierRows = RISKS.map((risk) => ({
-    label: risk,
+    label: riskLabel(risk, lang),
     value: customers.filter((c) => c.risk === risk).length,
     detail: customers.filter((c) => c.risk === risk).length.toLocaleString(),
   }));
 
   const packageRows = PACKAGES.map((pkg) => {
     const group = customers.filter((c) => c.packageType === pkg);
-    return { label: pkg, value: group.length, detail: `${group.length.toLocaleString()} · ${pct(group.filter((c) => c.risk === 'At risk').length / Math.max(group.length, 1))} at risk` };
+    return { label: packageLabel(pkg, lang), value: group.length, detail: `${group.length.toLocaleString()} · ${pct(group.filter((c) => c.risk === 'At risk').length / Math.max(group.length, 1))} ${t.atRiskSuffix}` };
   });
 
   const averages = RISKS.map((risk) => {
@@ -57,16 +61,16 @@ export function Activity({ dataset }: { dataset: Dataset }) {
   return (
     <>
       <PageHeading
-        eyebrow={`Aggregate view · ${customers.length.toLocaleString()} customers · cutoff ${dataset.meta.cutoff}`}
-        title="Activity"
-        lede="How attendance, package usage and signals spread across the base."
+        eyebrow={t.eyebrow(customers.length.toLocaleString(), dateLabel)}
+        title={t.title}
+        lede={t.lede}
       />
       <section className="workspace">
         <div className="pulse-panel panel">
           <div className="panel-header">
-            <div><h2>Weekly attendance by tier</h2><p>{tier} customers vs. the whole base</p></div>
-            <select value={tier} onChange={(event) => setTier(event.target.value as Risk)} aria-label="Risk tier">
-              {RISKS.map((risk) => <option key={risk} value={risk}>{risk}</option>)}
+            <div><h2>{t.weeklyByTier}</h2><p>{riskLabel(tier, lang)} {t.vsWholeBase}</p></div>
+            <select value={tier} onChange={(event) => setTier(event.target.value as Risk)}>
+              {RISKS.map((risk) => <option key={risk} value={risk}>{riskLabel(risk, lang)}</option>)}
             </select>
           </div>
           <LineChart
@@ -77,29 +81,29 @@ export function Activity({ dataset }: { dataset: Dataset }) {
             ]}
           />
           <div className="chart-legend">
-            <span><i className="legend-dark" /> {tier}</span>
-            <span><i className="legend-coral" /> All customers</span>
+            <span><i className="legend-dark" /> {riskLabel(tier, lang)}</span>
+            <span><i className="legend-coral" /> {t.allCustomers}</span>
           </div>
         </div>
-        <BarList title="Customers by tier" subtitle="Model probability band" rows={tierRows} />
+        <BarList title={t.byTier} subtitle={t.modelBand} rows={tierRows} />
       </section>
 
       <section className="workspace activity-grid">
-        <BarList title="Signals raised" subtitle="Share of customers triggering each rule" rows={signalRows} />
-        <BarList title="Customers by package" subtitle="Active package type at cutoff" rows={packageRows} />
+        <BarList title={t.signalsRaised} subtitle={t.signalsSub} rows={signalRows} />
+        <BarList title={t.byPackage} subtitle={t.byPackageSub} rows={packageRows} />
       </section>
 
       <section className="panel table-panel">
-        <div className="panel-header table-title"><div><h2>Average metrics by tier</h2><p>What separates the three groups</p></div></div>
+        <div className="panel-header table-title"><div><h2>{t.avgTitle}</h2><p>{t.avgSub}</p></div></div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
-              <tr><th>Tier</th><th>Customers</th><th>Attendance</th><th>Last 30d</th><th>Package usage</th><th>Days since visit</th><th>Avg model score</th></tr>
+              <tr>{t.avgCols.map((col) => <th key={col}>{col}</th>)}</tr>
             </thead>
             <tbody>
               {averages.map((row) => (
                 <tr key={row.risk}>
-                  <td><RiskBadge risk={row.risk} /></td>
+                  <td><RiskBadge risk={row.risk} lang={lang} /></td>
                   <td>{row.count.toLocaleString()}</td>
                   <td>{pct(row.attendance)}</td>
                   <td>{pct(row.recent)}</td>

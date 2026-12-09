@@ -30,6 +30,7 @@ export type Customer = {
   risk: Risk;
   signals: Signal[];
   weekly: Weekly;
+  updatedAt?: string;
 };
 
 export type Dataset = {
@@ -42,6 +43,7 @@ export type Dataset = {
     modelMetrics: Record<string, number>;
     thresholds: { activeBelow: number; atRiskAbove: number };
     weekly: { labels: string[]; attendance: number[]; reschedules: number[] };
+    updatedAt?: string;
   };
   customers: Customer[];
   drafts?: Record<string, string>;
@@ -62,8 +64,7 @@ export function extractApiError(err: unknown, fallback = 'Request failed'): stri
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { error?: string } | undefined;
     if (data?.error) return data.error;
-    if (!err.response) return `${fallback} (API unreachable)`;
-    return `${fallback} (HTTP ${err.response.status})`;
+    if (err.message) return err.message;
   }
   return err instanceof Error ? err.message : fallback;
 }
@@ -106,15 +107,17 @@ export const weeklyRate = (customer: Customer) =>
   customer.weekly.scheduled.map((total, i) => ratio(customer.weekly.attended[i], total));
 
 export async function loadDataset(): Promise<Dataset> {
+  if (API_BASE_URL) {
+    const response = await apiClient.get<Dataset>('/api/dataset');
+    return { ...response.data, apiConnected: true };
+  }
   try {
-    const response = await apiClient.get<Dataset>('/api/v1/dataset', {
-      timeout: API_BASE_URL ? 15000 : 3000,
-    });
+    const response = await apiClient.get<Dataset>('/api/dataset', { timeout: 3000 });
     if (response.data && Array.isArray(response.data.customers)) {
       return { ...response.data, apiConnected: true };
     }
   } catch {
-    // Fall through to the static snapshot.
+    // Backend API not running on same origin; fall back to static snapshot.
   }
   const response = await axios.get<Dataset>('/data/customers.json');
   return { ...response.data, apiConnected: false };
@@ -261,6 +264,46 @@ export function saveAddedCustomers(customers: Customer[]): void {
   }
 }
 
+const REVIEWED_KEY = 'gymnasyum-reviewed';
+
+export function loadReviewedFallback(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(REVIEWED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveReviewedFallback(reviewed: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(REVIEWED_KEY, JSON.stringify(reviewed));
+  } catch {
+    // Storage can be blocked.
+  }
+}
+
+export function getLatestUpdateDate(dataset: Dataset, extraTimestamp?: string): string {
+  const candidates: string[] = [];
+  if (extraTimestamp) candidates.push(extraTimestamp);
+  if (dataset.meta.updatedAt) candidates.push(dataset.meta.updatedAt);
+  for (const c of dataset.customers) {
+    if (c.updatedAt) candidates.push(c.updatedAt);
+  }
+  let best = '';
+  let bestMs = -Infinity;
+  for (const item of candidates) {
+    const ms = Date.parse(item);
+    if (!Number.isNaN(ms) && ms > bestMs) {
+      bestMs = ms;
+      best = item;
+    }
+  }
+  return best || dataset.meta.cutoff;
+}
+
 export type ScorePreview = {
   probability: number;
   risk: Risk;
@@ -291,12 +334,12 @@ export function toApiCustomerPayload(input: NewCustomerInput) {
 }
 
 export async function createCustomerApi(input: NewCustomerInput): Promise<Customer> {
-  const response = await apiClient.post<{ customer: Customer }>('/api/v1/customers', toApiCustomerPayload(input));
+  const response = await apiClient.post<{ customer: Customer }>('/api/customers', toApiCustomerPayload(input));
   return response.data.customer;
 }
 
 export async function previewCustomerScoreApi(input: NewCustomerInput): Promise<ScorePreview> {
-  const response = await apiClient.post<ScorePreview>('/api/v1/customers/preview-score', toApiCustomerPayload(input));
+  const response = await apiClient.post<ScorePreview>('/api/customers/preview-score', toApiCustomerPayload(input));
   return response.data;
 }
 
@@ -304,5 +347,5 @@ export async function saveFollowUpApi(
   customerId: string,
   payload: { draft?: string; reviewed?: boolean },
 ): Promise<void> {
-  await apiClient.put(`/api/v1/follow-ups/${encodeURIComponent(customerId)}`, payload);
+  await apiClient.put(`/api/follow-ups/${encodeURIComponent(customerId)}`, payload);
 }
