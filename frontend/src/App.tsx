@@ -155,6 +155,7 @@ export default function App() {
   };
   const openFollowUp = () => setPage('Follow-ups');
   const draftCount = Object.keys(drafts).length;
+  const unreviewedDraftCount = Object.keys(drafts).filter((id) => !reviewed[id]).length;
   const reviewedCount = Object.values(reviewed).filter(Boolean).length;
   const notices = buildNotices(dataset, reviewed, lang);
 
@@ -188,7 +189,7 @@ export default function App() {
   return (
     <div className="app">
       <Sidebar
-        page={page} onNavigate={setPage} followUpCount={draftCount}
+        page={page} onNavigate={setPage} followUpCount={unreviewedDraftCount}
         onHowItWorks={() => setOverlay('how')} onSettings={() => setOverlay('settings')}
         onLogout={() => setSignedOut(true)}
         mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)}
