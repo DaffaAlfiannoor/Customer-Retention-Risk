@@ -4,13 +4,15 @@ import type { Customer, Dataset, Risk } from '../data';
 import { draftFor, pct } from '../data';
 import { PageHeading, RiskBadge } from '../components';
 
-export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSelect }: {
+export function FollowUps({ dataset, drafts, onDraft, onGenerateDraft, reviewed, onReviewed, onSelect }: {
   dataset: Dataset; drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
+  onGenerateDraft: (c: Customer) => Promise<void>;
   reviewed: Record<string, boolean>; onReviewed: (id: string, value: boolean) => void; onSelect: (c: Customer) => void;
 }) {
   const [riskFilter, setRiskFilter] = useState<'All' | Risk>('All');
   const [copied, setCopied] = useState('');
   const [copyError, setCopyError] = useState('');
+  const [generatingId, setGeneratingId] = useState('');
   const [limit, setLimit] = useState(20);
 
   const queue = useMemo(
@@ -35,6 +37,15 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
     }
   };
 
+  const handleGenerate = async (customer: Customer) => {
+    setGeneratingId(customer.id);
+    try {
+      await onGenerateDraft(customer);
+    } finally {
+      setGeneratingId((current) => (current === customer.id ? '' : current));
+    }
+  };
+
   return (
     <>
       <PageHeading
@@ -54,7 +65,16 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
         {shown.slice(0, limit).map((c) => {
           const text = drafts[c.id] ?? '';
           const isReviewed = Boolean(reviewed[c.id]);
-          return (
+          const handleGenerate = async (customer: Customer) => {
+    setGeneratingId(customer.id);
+    try {
+      await onGenerateDraft(customer);
+    } finally {
+      setGeneratingId((current) => (current === customer.id ? '' : current));
+    }
+  };
+
+  return (
             <article className={`followup-card panel ${isReviewed ? 'is-reviewed' : ''}`} key={c.id}>
               <div className="followup-head">
                 <button className="followup-person" onClick={() => onSelect(c)}>
@@ -81,7 +101,15 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
                       <button className="secondary-button" onClick={() => onReviewed(c.id, !isReviewed)}>{isReviewed ? 'Mark unreviewed' : 'Mark reviewed'}</button>
                     </>
                   )
-                  : <button className="secondary-button" onClick={() => onDraft(c.id, draftFor(c))}><Sparkles size={13} /> Generate draft</button>}
+                  : (
+                    <button
+                      className="secondary-button"
+                      disabled={generatingId === c.id}
+                      onClick={() => handleGenerate(c)}
+                    >
+                      <Sparkles size={13} /> {generatingId === c.id ? 'Generating…' : 'Generate draft'}
+                    </button>
+                  )}
               </div>
             </article>
           );
@@ -93,7 +121,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
         </button>
       )}
       {shown.length === 0 && <p className="empty-note">No customers in this segment.</p>}
-      <p className="disclaimer">Drafts are local templates filled from customer data — not AI-generated. Always review before sending.</p>
+      <p className="disclaimer">Drafts are generated 1-by-1 via FastAPI + Gemini (with template fallback). Always review before sending.</p>
     </>
   );
 }

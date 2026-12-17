@@ -4,8 +4,26 @@ const dbLib = require("./lib/db");
 const { ValidationError, normalizeCustomerPayload } = require("./lib/validation");
 const { scoreCustomer } = require("./lib/scoring");
 
+const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function fallbackDraftForCustomer(customer) {
+  if (customer.risk === "At risk") {
+    return (
+      "Halo Kak {nama}, kami dari Gymnasyum. Kami melihat kehadiran Kakak belakangan ini cukup berkurang " +
+      "dan ingin memastikan semuanya baik-baik saja. Jika ada kendala jadwal atau hal lain, " +
+      "kami siap membantu mengatur ulang sesi atau membahas program yang lebih cocok. " +
+      "Boleh kami bantu hari ini?"
+    );
+  }
+  return (
+    "Halo Kak {nama}, kami dari Gymnasyum. Kami melihat jadwal latihan Kakak belakangan ini " +
+    "agak berkurang. Apakah ada kendala yang bisa kami bantu, misalnya penyesuaian jadwal sesi? " +
+    "Kabari kami ya, supaya latihan Kakak tetap nyaman dan berjalan sesuai target."
+  );
 }
 
 function createApp({
@@ -146,6 +164,50 @@ function createApp({
         return res.status(404).json({ error: `Customer '${customerId}' not found.` });
       }
       return res.json(saved);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  api.post("/follow-ups/:customerId/generate", async (req, res, next) => {
+    try {
+      const customerId = req.params.customerId;
+      const customer = dbLib.getCustomer(db, customerId);
+      if (!customer) {
+        return res.status(404).json({ error: `Customer '${customerId}' not found.` });
+      }
+
+      let draft = "";
+      let source = "template-fallback";
+      try {
+        const aiResponse = await fetch(`${AI_SERVICE_URL}/generate-follow-up`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tier: customer.risk,
+            signals: customer.signals || [],
+            packageType: customer.packageType,
+            useLlm: true,
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (aiResponse.ok) {
+          const payload = await aiResponse.json();
+          if (typeof payload.draft === "string" && payload.draft.trim()) {
+            draft = payload.draft.trim();
+            source = payload.source || "fastapi";
+          }
+        }
+      } catch (err) {
+        console.warn(`AI service unreachable (${err.message}); using template fallback.`);
+      }
+
+      if (!draft) {
+        draft = fallbackDraftForCustomer(customer);
+      }
+
+      const saved = dbLib.upsertFollowUp(db, customerId, { draft });
+      return res.json({ ...saved, source });
     } catch (error) {
       return next(error);
     }

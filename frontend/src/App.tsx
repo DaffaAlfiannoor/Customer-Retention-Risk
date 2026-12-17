@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Customer, Dataset, Theme } from './data';
-import { applyTheme, extractApiError, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
+import { applyTheme, draftFor, extractApiError, generateFollowUpApi, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
 import type { Page } from './components';
 import { Sidebar, Topbar } from './components';
 import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
@@ -113,6 +113,19 @@ export default function App() {
       }, 500);
     }
   };
+  const onGenerateDraft = async (customer: Customer) => {
+    if (!dataset.apiConnected) {
+      onDraft(customer.id, draftFor(customer));
+      return;
+    }
+    try {
+      const result = await generateFollowUpApi(customer.id);
+      setDrafts((current) => ({ ...current, [customer.id]: result.draft }));
+      setSaveError('');
+    } catch (reason) {
+      setSaveError(extractApiError(reason, 'Could not generate follow-up draft.'));
+    }
+  };
   const onReviewed = (id: string, value: boolean) => {
     setReviewed((current) => ({ ...current, [id]: value }));
     if (dataset.apiConnected) {
@@ -181,7 +194,7 @@ export default function App() {
         )}
         {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} />}
         {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onOpenAddCustomer={() => setOverlay('add-customer')} />}
-        {page === 'Follow-ups' && <FollowUps {...shared} />}
+        {page === 'Follow-ups' && <FollowUps {...shared} onGenerateDraft={onGenerateDraft} />}
         {page === 'Activity' && <Activity dataset={dataset} />}
         <footer>
           <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} customers · cutoff {dataset.meta.cutoff}</span>
