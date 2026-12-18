@@ -75,7 +75,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
               {PACKAGES.map((value) => <option key={value} value={value}>{packageLabel(value, lang)}</option>)}
             </select>
             <select value={String(pageSize)} onChange={(event) => onPageSize(Number(event.target.value))} aria-label={t.rowsPerPage}>
-              {[25, 50, 100].map((value) => <option key={value} value={value}>{value} {t.rowsPerPage}</option>)}
+              {[10, 25, 50, 100].map((value) => <option key={value} value={value}>{value} {t.rowsPerPage}</option>)}
             </select>
           </div>
         </div>
