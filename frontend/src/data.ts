@@ -108,11 +108,11 @@ export const weeklyRate = (customer: Customer) =>
 
 export async function loadDataset(): Promise<Dataset> {
   if (API_BASE_URL) {
-    const response = await apiClient.get<Dataset>('/api/dataset');
+    const response = await apiClient.get<Dataset>('/api/v1/dataset');
     return { ...response.data, apiConnected: true };
   }
   try {
-    const response = await apiClient.get<Dataset>('/api/dataset', { timeout: 3000 });
+    const response = await apiClient.get<Dataset>('/api/v1/dataset', { timeout: 3000 });
     if (response.data && Array.isArray(response.data.customers)) {
       return { ...response.data, apiConnected: true };
     }
@@ -334,12 +334,12 @@ export function toApiCustomerPayload(input: NewCustomerInput) {
 }
 
 export async function createCustomerApi(input: NewCustomerInput): Promise<Customer> {
-  const response = await apiClient.post<{ customer: Customer }>('/api/customers', toApiCustomerPayload(input));
+  const response = await apiClient.post<{ customer: Customer }>('/api/v1/customers', toApiCustomerPayload(input));
   return response.data.customer;
 }
 
 export async function previewCustomerScoreApi(input: NewCustomerInput): Promise<ScorePreview> {
-  const response = await apiClient.post<ScorePreview>('/api/customers/preview-score', toApiCustomerPayload(input));
+  const response = await apiClient.post<ScorePreview>('/api/v1/customers/preview-score', toApiCustomerPayload(input));
   return response.data;
 }
 
@@ -347,5 +347,5 @@ export async function saveFollowUpApi(
   customerId: string,
   payload: { draft?: string; reviewed?: boolean },
 ): Promise<void> {
-  await apiClient.put(`/api/follow-ups/${encodeURIComponent(customerId)}`, payload);
+  await apiClient.put(`/api/v1/follow-ups/${encodeURIComponent(customerId)}`, payload);
 }
