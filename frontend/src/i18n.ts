@@ -45,6 +45,33 @@ export function packageLabel(pkg: string, lang: Lang): string {
   return pkg;
 }
 
+const SIGNAL_ID_BY_KEY: Record<string, string> = {
+  low_recent_attendance: 'Kehadiran terbaru di bawah 60%',
+  negative_trend: 'Tren kehadiran menurun',
+  absence_streak: 'Absen 3x berturut-turut',
+  low_package_usage: 'Pemakaian paket di bawah 45%',
+  low_attendance: 'Kehadiran di bawah 60%',
+  high_reschedule: 'Tingkat jadwal ulang di atas 8%',
+  many_admin_contacts: 'Dihubungi admin 3x atau lebih',
+  no_recent_visit: 'Tidak berkunjung 7 hari lebih',
+};
+
+const SIGNAL_ID_BY_LABEL: Record<string, string> = {
+  'recent attendance below 60%': 'Kehadiran terbaru di bawah 60%',
+  'attendance trend is negative': 'Tren kehadiran menurun',
+  '3+ consecutive absences': 'Absen 3x berturut-turut',
+  'package usage below 45%': 'Pemakaian paket di bawah 45%',
+  'attendance below 60%': 'Kehadiran di bawah 60%',
+  'reschedule rate above 8%': 'Tingkat jadwal ulang di atas 8%',
+  '3+ admin contacts': 'Dihubungi admin 3x atau lebih',
+  'no visit for 7+ days': 'Tidak berkunjung 7 hari lebih',
+};
+
+export function signalLabel(key: string, fallback: string, lang: Lang): string {
+  if (lang === 'en') return fallback;
+  return SIGNAL_ID_BY_KEY[key] ?? SIGNAL_ID_BY_LABEL[fallback.toLowerCase()] ?? fallback;
+}
+
 export const COPY = {
   en: {
     nav: {

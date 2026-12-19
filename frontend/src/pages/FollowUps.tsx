@@ -3,8 +3,8 @@ import { Check, Copy, Sparkles } from 'lucide-react';
 import type { Customer, Dataset, Risk } from '../data';
 import { draftFor, pct } from '../data';
 import type { Lang } from '../i18n';
-import { COPY, packageLabel, riskLabel } from '../i18n';
-import { PageHeading, RiskBadge } from '../components';
+import { COPY, packageLabel, riskLabel, signalLabel } from '../i18n';
+import { CustomerAvatar, PageHeading, RiskBadge } from '../components';
 
 export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSelect, lang }: {
   dataset: Dataset; drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
@@ -53,7 +53,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
             <article className={`followup-card panel ${isReviewed ? 'is-reviewed' : ''}`} key={c.id}>
               <div className="followup-head">
                 <button className="followup-person" onClick={() => onSelect(c)}>
-                  <div className="avatar" style={{ background: c.risk === 'At risk' ? 'var(--coral)' : 'var(--lime)' }}>{c.id.slice(-3)}</div>
+                  <CustomerAvatar id={c.id} />
                   <div><strong>{c.id}</strong><span>{packageLabel(c.packageType, lang)} · {c.coachId} · {t.modelScore} {pct(c.probability)}</span></div>
                 </button>
                 <RiskBadge risk={c.risk} lang={lang} />
@@ -67,7 +67,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
               </div>
               {text
                 ? <textarea value={text} onChange={(event) => onDraft(c.id, event.target.value)} />
-                : <p className="followup-hint">{t.signals}: {c.signals.slice(0, 2).map((s) => s.label.toLowerCase()).join(' · ') || t.none}</p>}
+                : <p className="followup-hint">{t.signals}: {c.signals.slice(0, 2).map((s) => signalLabel(s.key, s.label, lang)).join(' · ') || t.none}</p>}
               <div className="followup-actions">
                 {text
                   ? (

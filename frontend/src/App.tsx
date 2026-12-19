@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Info } from 'lucide-react';
 import type { Customer, Dataset, Theme } from './data';
 import {
   applyTheme,
@@ -213,7 +214,17 @@ export default function App() {
         {page === 'Activity' && <Activity dataset={dataset} lang={lang} latestDate={latestDate} />}
         <footer>
           <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} {lang === 'id' ? 'pelanggan' : 'customers'} · {latestDate.slice(0, 10)}</span>
-          <span>{dataset.meta.modelName} · {lang === 'id' ? 'data sintetis · tinjauan admin diperlukan.' : 'synthetic data · admin review required.'}</span>
+          <span
+            className="footer-model-info"
+            tabIndex={0}
+            title={`${dataset.meta.modelName} · ${lang === 'id' ? 'data sintetis · tinjauan admin diperlukan.' : 'synthetic data · admin review required.'}`}
+          >
+            <Info size={13} />
+            <span>{lang === 'id' ? 'Tentang model' : 'About model'}</span>
+            <span className="footer-tooltip" role="tooltip">
+              {dataset.meta.modelName} · {lang === 'id' ? 'data sintetis · tinjauan admin diperlukan.' : 'synthetic data · admin review required.'}
+            </span>
+          </span>
         </footer>
       </main>
 

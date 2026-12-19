@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Dataset, Risk } from '../data';
 import { pct, RISKS, PACKAGES } from '../data';
 import type { Lang } from '../i18n';
-import { COPY, formatDate, packageLabel, riskLabel } from '../i18n';
+import { COPY, formatDate, packageLabel, riskLabel, signalLabel } from '../i18n';
 import { BarList, LineChart, PageHeading, RiskBadge } from '../components';
 
 export function Activity({ dataset, lang, latestDate }: { dataset: Dataset; lang: Lang; latestDate: string }) {
@@ -26,7 +26,8 @@ export function Activity({ dataset, lang, latestDate }: { dataset: Dataset; lang
   const signalRows = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
     customers.forEach((c) => c.signals.forEach((s) => {
-      const entry = counts.get(s.key) ?? { label: s.label, count: 0 };
+      const label = signalLabel(s.key, s.label, lang);
+      const entry = counts.get(s.key) ?? { label, count: 0 };
       entry.count += 1;
       counts.set(s.key, entry);
     }));

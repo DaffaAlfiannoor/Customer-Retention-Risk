@@ -7,7 +7,7 @@ import {
 import type { Customer, Dataset, Risk, Signal } from './data';
 import { draftFor, pct, RISKS, weeklyRate } from './data';
 import type { Lang } from './i18n';
-import { COPY, packageLabel, riskLabel } from './i18n';
+import { COPY, packageLabel, riskLabel, signalLabel } from './i18n';
 
 export type Page = 'Overview' | 'Customers' | 'Follow-ups' | 'Activity';
 
@@ -177,6 +177,42 @@ export function RiskBadge({ risk, lang = 'en' }: { risk: Risk; lang?: Lang }) {
   return <span className={`risk risk-${risk.toLowerCase().replace(' ', '-')}`}><span className="risk-dot" />{riskLabel(risk, lang)}</span>;
 }
 
+const AVATAR_PALETTE = [
+  { bg: 'var(--coral-bg)', fg: 'var(--coral-text)' },
+  { bg: 'var(--amber-bg)', fg: 'var(--amber-text)' },
+  { bg: 'var(--olive-bg)', fg: 'var(--olive)' },
+  { bg: 'var(--blue-bg)', fg: 'var(--blue)' },
+  { bg: 'var(--lav)', fg: 'var(--lav-text)' },
+];
+
+export function CustomerAvatar({ id, size = 'md' }: { id: string; size?: 'sm' | 'md' | 'lg' }) {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  const tone = AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
+  const digits = id.replace(/\D/g, '');
+  const initials = `${(id[0] || 'C').toUpperCase()}${digits.slice(-1) || (id[1] || 'M').toUpperCase()}`;
+  const sizeClass = size === 'lg' ? 'avatar avatar-large' : size === 'sm' ? 'avatar avatar-small' : 'avatar';
+  return (
+    <div className={`${sizeClass} customer-avatar`} style={{ background: tone.bg, color: tone.fg }} aria-hidden="true">
+      {initials}
+    </div>
+  );
+}
+
+export function SignalChip({ signal, index = 0, lang = 'en' }: { signal: Signal; index?: number; lang?: Lang }) {
+  const Icon = SIGNAL_ICONS[index % SIGNAL_ICONS.length];
+  return (
+    <span className="signal-chip">
+      <Icon size={12} />
+      <span>{signalLabel(signal.key, signal.label, lang)}</span>
+    </span>
+  );
+}
+
+export function SkeletonBlock({ height = 18, width = '100%' }: { height?: number; width?: string }) {
+  return <div className="skeleton-block" style={{ height, width }} aria-hidden="true" />;
+}
+
 export function MiniTrend({ points }: { points: number[] }) {
   const max = Math.max(...points, 0.01), min = Math.min(...points, 0);
   const coords = points.map((p, i) => `${(i / Math.max(points.length - 1, 1)) * 100},${38 - ((p - min) / (max - min || 1)) * 28}`).join(' ');
@@ -265,18 +301,19 @@ export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedI
       <div className="customer-list">
         {shown.slice(0, limit).map((c) => (
           <button className={`customer-row ${selectedId === c.id ? 'selected' : ''}`} key={c.id} onClick={() => onSelect(c)}>
-            <div className="avatar" style={{ background: c.risk === 'At risk' ? 'var(--coral)' : c.risk === 'Need attention' ? 'var(--lime)' : 'var(--subtle)' }}>
-              {c.id.slice(-3)}
-            </div>
+            <CustomerAvatar id={c.id} />
             <div className="customer-main">
               <strong>{c.id}</strong>
               <span>{packageLabel(c.packageType, lang)} · {c.coachId}</span>
             </div>
             <div className="customer-signal">
               <RiskBadge risk={c.risk} lang={lang} />
-              <small>{c.signals.length ? c.signals[0].label : t.noSignals}</small>
+              <small>{c.signals.length ? signalLabel(c.signals[0].key, c.signals[0].label, lang) : t.noSignals}</small>
             </div>
-            <span className="score-chip">{pct(c.probability)}</span>
+            <div className="score-stack">
+              <span className="score-label">{lang === 'id' ? 'Skor risiko' : 'Risk score'}</span>
+              <span className="score-chip">{pct(c.probability)}</span>
+            </div>
             <MiniTrend points={weeklyRate(c)} />
             <ChevronRight size={17} className="chevron" />
           </button>
@@ -290,7 +327,7 @@ export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedI
 const SIGNAL_ICONS = [Activity, CalendarDays, ClipboardList, Zap];
 const SIGNAL_TONES = ['coral', 'yellow', 'blue', 'coral'];
 
-function SignalRow({ signal, index, valueLabel }: { signal: Signal; index: number; valueLabel: string }) {
+function SignalRow({ signal, index, valueLabel, lang = 'en' }: { signal: Signal; index: number; valueLabel: string; lang?: Lang }) {
   const Icon = SIGNAL_ICONS[index % SIGNAL_ICONS.length];
   const tone = SIGNAL_TONES[index % SIGNAL_TONES.length];
   const isRatio = signal.key.includes('attendance') || signal.key.includes('usage') || signal.key.includes('reschedule');
@@ -299,7 +336,7 @@ function SignalRow({ signal, index, valueLabel }: { signal: Signal; index: numbe
   return (
     <div>
       <span className={`evidence-icon ${tone}`}><Icon size={16} /></span>
-      <div><strong>{signal.label}</strong><p>{valueLabel}: {value}</p></div>
+      <div><strong>{signalLabel(signal.key, signal.label, lang)}</strong><p>{valueLabel}: {value}</p></div>
     </div>
   );
 }
@@ -318,9 +355,7 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
     <section className="detail-panel panel">
       <div className="detail-header">
         <div className="detail-person">
-          <div className="avatar avatar-large" style={{ background: customer.risk === 'At risk' ? 'var(--coral)' : customer.risk === 'Need attention' ? 'var(--lime)' : 'var(--subtle)' }}>
-            {customer.id.slice(-3)}
-          </div>
+          <CustomerAvatar id={customer.id} size="lg" />
           <div>
             <div className="detail-title"><h2>{customer.id}</h2><RiskBadge risk={customer.risk} lang={lang} /></div>
             <p>{packageLabel(customer.packageType, lang)} {t.packageLabel} · {t.coachLabel} {customer.coachId} · {t.modelScore} {pct(customer.probability)}</p>
@@ -355,7 +390,7 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
           </div>
           <div className="evidence-items">
             {customer.signals.length > 0
-              ? customer.signals.map((signal, index) => <SignalRow key={signal.key} signal={signal} index={index} valueLabel={t.currentValue} />)
+              ? customer.signals.map((signal, index) => <SignalRow key={signal.key} signal={signal} index={index} valueLabel={t.currentValue} lang={lang} />)
               : <p className="empty-note">{t.noSignal}</p>}
           </div>
           <div className="fact-grid">

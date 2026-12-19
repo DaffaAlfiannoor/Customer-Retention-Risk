@@ -2337,3 +2337,117 @@ footer {
   .sidebar{display:flex!important}
 }
 .sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+/* --- SaaS Editorial UI/UX Polish (Linear/Stripe/Vercel aesthetic) --- */
+.app{
+  background:
+    radial-gradient(900px 420px at 18% -8%, light-dark(rgba(200,241,105,.14), rgba(200,241,105,.055)), transparent 62%),
+    radial-gradient(760px 380px at 92% 4%, light-dark(rgba(87,83,140,.06), rgba(113,142,166,.07)), transparent 60%),
+    var(--bg);
+}
+
+.panel{
+  box-shadow:
+    inset 0 1px 0 light-dark(rgba(255,255,255,.85), rgba(255,255,255,.045)),
+    0 1px 2px light-dark(rgba(23,36,58,.04), rgba(0,0,0,.18));
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.metric{
+  box-shadow:
+    inset 0 1px 0 light-dark(rgba(255,255,255,.85), rgba(255,255,255,.05)),
+    0 1px 2px light-dark(rgba(23,36,58,.04), rgba(0,0,0,.18));
+  transition: border-color .18s ease, transform .18s ease;
+}
+.metric:hover{
+  border-color: light-dark(#cfd7dc, #36455c);
+}
+.metric strong,
+.score-chip,
+.model-score b,
+.fact-grid b{
+  font-variant-numeric: tabular-nums;
+}
+
+.topbar{
+  border-bottom: 1px solid var(--line-soft);
+}
+.nav-item{
+  transition: background-color .15s ease, color .15s ease;
+}
+.nav-item:hover{
+  filter: none;
+  background: rgba(255,255,255,.07);
+}
+.nav-item.active{
+  filter: none;
+  background: rgba(255,255,255,.12);
+}
+
+.customer-row{
+  transition: background-color .15s ease;
+}
+.customer-row.selected{
+  background: light-dark(rgba(23,36,58,.045), rgba(255,255,255,.055));
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.detail-panel{
+  padding: 26px;
+}
+.evidence-items{
+  gap: 10px;
+}
+.evidence-items > div{
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--subtle);
+  border: 1px solid var(--line-soft);
+}
+.model-score{
+  box-shadow: inset 0 1px 0 light-dark(rgba(255,255,255,.7), rgba(255,255,255,.03));
+}
+.draft{
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+}
+.draft-placeholder{
+  flex: 1;
+  min-height: 170px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  margin: 14px 0 8px;
+  padding: 20px;
+}
+
+/* --- FASE 0: Shared Tokens, Components & Typography Audit --- */
+:root{
+  --amber-bg: light-dark(#fef3c7, #3a2e16);
+  --amber-text: light-dark(#b45309, #fbbf24);
+}
+.risk-at-risk{color:var(--coral-text);background:var(--coral-bg)}
+.risk-need-attention{color:var(--amber-text);background:var(--amber-bg)}
+.risk-active{color:var(--olive);background:var(--olive-bg)}
+.customer-avatar{font-weight:700;letter-spacing:.2px;border:1px solid var(--line-soft)}
+.signal-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;background:var(--subtle);border:1px solid var(--line-soft);color:var(--text);font-size:12px;line-height:1.3}
+.skeleton-block{border-radius:8px;background:linear-gradient(90deg,var(--subtle) 25%,var(--hover) 50%,var(--subtle) 75%);background-size:200% 100%;animation:skeleton-shimmer 1.4s infinite}
+@keyframes skeleton-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.score-stack{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0}
+.score-label{font-size:11px;color:var(--muted)}
+.footer-model-info{position:relative;display:inline-flex;align-items:center;gap:5px;cursor:help;color:var(--muted);font-size:11px}
+.footer-model-info:focus-visible{outline:2px solid var(--lav-text);outline-offset:2px;border-radius:4px}
+.footer-tooltip{position:absolute;right:0;bottom:calc(100% + 8px);width:max-content;max-width:300px;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:12px;line-height:1.4;box-shadow:0 10px 28px rgba(0,0,0,.22);opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .15s ease,transform .15s ease;z-index:40}
+.footer-model-info:hover .footer-tooltip,.footer-model-info:focus-visible .footer-tooltip{opacity:1;transform:translateY(0)}
+
+/* Typography minimum audit (body >=13px, labels/helper >=12px, table headers/footer >=11px) */
+body{font-size:13px}
+.panel-header p,.muted,.empty-note,.settings-note,.followup-hint,.how-steps p,.how-caveat p,.tip p{font-size:12.5px}
+.metric-top,.metric small,.customer-main span,.customer-signal small,.fact-grid span,.chart-y,.chart-x,.chart-legend,.followup-facts,.disclaimer{font-size:12px}
+.data-table th,footer{font-size:11px}
+
+/* Unified KPI card surface across all 4 cards (Light & Dark mode) */
+.metric-dark,.metric.lavender{background:var(--panel)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.metric-dark .metric-top,.metric.lavender .metric-top,.metric-dark small,.metric.lavender small{color:var(--muted)!important}
