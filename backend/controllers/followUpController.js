@@ -54,35 +54,46 @@ async function generate(req, res, next) {
       return res.status(404).json({ error: `Customer '${customerId}' not found.` });
     }
 
-    let draft = "";
-    let source = "template-fallback";
+    let aiResponse;
     try {
-      const aiResponse = await fetch(`${AI_SERVICE_URL}/generate-follow-up`, {
+      aiResponse = await fetch(`${AI_SERVICE_URL}/generate-follow-up`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tier: customer.risk,
           signals: customer.signals || [],
           packageType: customer.packageType,
+          metrics: {
+            attendanceRate: customer.attendanceRate,
+            recentAttendanceRate: customer.recentAttendanceRate,
+            daysSinceLastVisit: customer.daysSinceLastVisit,
+            packageUsageRatio: customer.packageUsageRatio,
+            daysToPackageExpiry: customer.daysToPackageExpiry,
+            rescheduleCount: customer.rescheduleCount,
+            noResponseCount: customer.noResponseCount,
+          },
           useLlm: true,
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(20000),
       });
-      if (aiResponse.ok) {
-        const payload = await aiResponse.json();
-        if (typeof payload.draft === "string" && payload.draft.trim()) {
-          draft = payload.draft.trim();
-          source = payload.source || "fastapi";
-        }
-      }
     } catch (err) {
-      console.warn(`AI service unreachable (${err.message}); using template fallback.`);
+      return res.status(503).json({
+        error: `FastAPI AI service unreachable at ${AI_SERVICE_URL}: ${err.message}`,
+      });
     }
 
+    const payload = await aiResponse.json().catch(() => ({}));
+    if (!aiResponse.ok) {
+      const detail = payload.detail || payload.error || `AI service returned status ${aiResponse.status}.`;
+      return res.status(aiResponse.status >= 500 ? 502 : aiResponse.status).json({ error: detail });
+    }
+
+    const draft = typeof payload.draft === "string" ? payload.draft.trim() : "";
     if (!draft) {
-      draft = fallbackDraftForCustomer(customer);
+      return res.status(502).json({ error: "AI service returned an empty draft." });
     }
 
+    const source = payload.source || "gemini";
     const saved = upsertFollowUp(db, customerId, { draft });
     return res.json({ ...saved, source });
   } catch (error) {

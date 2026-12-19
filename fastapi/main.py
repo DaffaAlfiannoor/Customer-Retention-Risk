@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -13,10 +14,35 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-
 BASE_DIR = Path(__file__).resolve().parent
+logger = logging.getLogger("uvicorn.error")
+
+
+def load_env_files() -> None:
+    """Load .env from fastapi/.env or project root if present."""
+    candidates = [BASE_DIR / ".env", BASE_DIR.parent / ".env"]
+    try:
+        from dotenv import load_dotenv
+        for env_path in candidates:
+            if env_path.exists():
+                load_dotenv(env_path, override=False)
+        return
+    except ImportError:
+        pass
+    for env_path in candidates:
+        if not env_path.exists():
+            continue
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
+
+
+load_env_files()
+
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 DEFAULT_MODEL_DIR = BASE_DIR.parent / "modeling"
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", str(DEFAULT_MODEL_DIR)))
 
@@ -83,10 +109,21 @@ class SignalItem(BaseModel):
     value: float | int | None = None
 
 
+class CustomerMetrics(BaseModel):
+    attendanceRate: float | None = None
+    recentAttendanceRate: float | None = None
+    daysSinceLastVisit: int | None = None
+    packageUsageRatio: float | None = None
+    daysToPackageExpiry: int | None = None
+    rescheduleCount: int | None = None
+    noResponseCount: int | None = None
+
+
 class GenerateRequest(BaseModel):
     tier: str = Field(..., description="Risk tier: Active, Need attention, or At risk")
     signals: list[SignalItem] = Field(default_factory=list)
     packageType: str | None = None
+    metrics: CustomerMetrics | None = None
     useLlm: bool = True
 
 
@@ -134,14 +171,16 @@ def normalize_tier(tier: str) -> str:
     return "Active"
 
 
+def get_gemini_api_key() -> str:
+    return os.environ.get("GEMINI_API_KEY", "").strip()
+
+
 def get_gemini_client() -> Any | None:
-    if not API_KEY:
+    api_key = get_gemini_api_key()
+    if not api_key:
         return None
-    try:
-        from google import genai
-        return genai.Client(api_key=API_KEY)
-    except Exception:
-        return None
+    from google import genai
+    return genai.Client(api_key=api_key)
 
 
 def format_signals(signals: list[SignalItem]) -> str:
@@ -156,22 +195,51 @@ def format_signals(signals: list[SignalItem]) -> str:
     return "; ".join(parts)
 
 
-def build_prompt(tier: str, signals: list[SignalItem], package_type: str | None) -> str:
+def format_metrics(metrics: CustomerMetrics | None) -> str:
+    if metrics is None:
+        return "tidak tersedia"
+    lines = []
+    if metrics.attendanceRate is not None:
+        lines.append(f"tingkat kehadiran keseluruhan: {round(metrics.attendanceRate * 100)}%")
+    if metrics.recentAttendanceRate is not None:
+        lines.append(f"kehadiran 30 hari terakhir: {round(metrics.recentAttendanceRate * 100)}%")
+    if metrics.daysSinceLastVisit is not None:
+        lines.append(f"hari sejak kunjungan terakhir: {metrics.daysSinceLastVisit} hari")
+    if metrics.packageUsageRatio is not None:
+        lines.append(f"pemakaian paket: {round(metrics.packageUsageRatio * 100)}%")
+    if metrics.daysToPackageExpiry is not None:
+        lines.append(f"sisa masa aktif paket: {metrics.daysToPackageExpiry} hari")
+    if metrics.rescheduleCount is not None:
+        lines.append(f"jumlah reschedule: {metrics.rescheduleCount} kali")
+    if metrics.noResponseCount is not None:
+        lines.append(f"kontak tidak direspons: {metrics.noResponseCount} kali")
+    return "; ".join(lines) or "tidak tersedia"
+
+
+def build_prompt(
+    tier: str,
+    signals: list[SignalItem],
+    package_type: str | None,
+    metrics: CustomerMetrics | None = None,
+) -> str:
     faktor = format_signals(signals)
+    ringkasan_metrik = format_metrics(metrics)
     return f"""Kamu adalah admin Gymnasyum (gym dan private coaching) yang menulis pesan WhatsApp follow-up ke customer.
 
-Tulis SATU pesan dalam bahasa Indonesia yang hangat dan sopan, maksimal 70 kata, diawali sapaan "Halo Kak {{nama}}" (biarkan {{nama}} apa adanya).
+Analisis kondisi customer di bawah ini dan tulis SATU pesan WhatsApp dalam bahasa Indonesia yang hangat, personal, dan sopan (maksimal 75 kata), diawali sapaan "Halo Kak {{nama}}" (biarkan {{nama}} apa adanya).
 
-Konteks internal (jangan disebut mentah ke customer):
-- Kategori customer: {tier}
-- Faktor yang mendorong penilaian: {faktor}
+Konteks internal customer (gunakan untuk menentukan pendekatan follow-up yang paling tepat, jangan disebut mentah ke customer):
+- Kategori risiko: {tier}
+- Sinyal utama: {faktor}
+- Ringkasan aktivitas: {ringkasan_metrik}
 - Jenis paket: {package_type or "tidak diketahui"}
 
 Aturan:
+- Sesuaikan isi pesan dan solusi yang ditawarkan dengan sinyal/aktivitas customer (misal: tawaran atur ulang jadwal jika sering reschedule/jarang datang, atau ingatkan pemanfaatan sisa sesi jika paket hampir habis).
 - Jangan menuduh, menyalahkan, atau menyebut customer akan berhenti.
-- Jangan menyebut angka probabilitas, nama kategori, atau istilah teknis.
+- Jangan menyebut angka probabilitas, nama kategori risiko, atau istilah teknis.
 - Jangan menjanjikan diskon, harga, atau hal lain yang tidak disebutkan di atas.
-- Akhiri dengan satu ajakan ringan, misalnya menawarkan bantuan mengatur ulang jadwal.
+- Akhiri dengan satu ajakan ringan yang relevan.
 - Balas hanya dengan isi pesan."""
 
 
@@ -180,7 +248,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "riskModelLoaded": RISK_MODEL is not None,
-        "geminiConfigured": bool(API_KEY),
+        "geminiConfigured": bool(get_gemini_api_key()),
         "model": GEMINI_MODEL,
     }
 
@@ -219,18 +287,27 @@ def generate_follow_up(payload: GenerateRequest) -> GenerateResponse:
     if tier == "Active":
         return GenerateResponse(draft="(tidak perlu follow-up)", source="-", model=None)
 
-    if payload.useLlm:
-        client = get_gemini_client()
-        if client is not None:
-            try:
-                resp = client.models.generate_content(
-                    model=GEMINI_MODEL,
-                    contents=build_prompt(tier, payload.signals, payload.packageType),
-                )
-                text = (resp.text or "").strip()
-                if text:
-                    return GenerateResponse(draft=text, source="gemini", model=GEMINI_MODEL)
-            except Exception:
-                pass
+    if not payload.useLlm:
+        return GenerateResponse(draft=TEMPLATE[tier], source="template", model=None)
 
-    return GenerateResponse(draft=TEMPLATE[tier], source="template", model=None)
+    if not get_gemini_api_key():
+        raise HTTPException(
+            status_code=503,
+            detail="GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in fastapi/.env or environment.",
+        )
+
+    try:
+        client = get_gemini_client()
+        resp = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=build_prompt(tier, payload.signals, payload.packageType, payload.metrics),
+        )
+        text = (resp.text or "").strip()
+        if not text:
+            raise RuntimeError("Gemini returned an empty response.")
+        return GenerateResponse(draft=text, source="gemini", model=GEMINI_MODEL)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Gemini API generation failed: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Gemini API error: {exc}") from exc
