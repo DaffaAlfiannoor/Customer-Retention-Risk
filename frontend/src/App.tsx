@@ -3,7 +3,10 @@ import axios from 'axios';
 import type { Customer, Dataset, SessionUser, Theme } from './data';
 import {
   applyTheme,
+  draftFor,
+  extractApiError,
   fetchMeApi,
+  generateFollowUpApi,
   getLatestUpdateDate,
   loadAddedCustomers,
   loadDataset,
@@ -194,6 +197,20 @@ export default function App() {
       }, 500);
     }
   };
+  const onGenerateDraft = async (customer: Customer) => {
+    if (!dataset.apiConnected) {
+      onDraft(customer.id, draftFor(customer));
+      return;
+    }
+    try {
+      const result = await generateFollowUpApi(customer.id);
+      setDrafts((current) => ({ ...current, [customer.id]: result.draft }));
+      setLastUpdatedAt(new Date().toISOString());
+      setSaveError('');
+    } catch (reason) {
+      setSaveError(extractApiError(reason, 'Could not generate follow-up draft.'));
+    }
+  };
   const onReviewed = (id: string, value: boolean) => {
     setReviewed((current) => {
       const next = { ...current, [id]: value };
@@ -273,7 +290,7 @@ export default function App() {
         )}
         {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} lang={lang} latestDate={latestDate} />}
         {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onPageSize={setPageSize} onOpenAddCustomer={() => setOverlay('add-customer')} lang={lang} latestDate={latestDate} />}
-        {page === 'Follow-ups' && <FollowUps {...shared} lang={lang} />}
+        {page === 'Follow-ups' && <FollowUps {...shared} onGenerateDraft={onGenerateDraft} lang={lang} />}
         {page === 'Activity' && <Activity dataset={dataset} lang={lang} latestDate={latestDate} />}
         <footer>
           <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} {lang === 'id' ? 'pelanggan' : 'customers'} · {latestDate.slice(0, 10)}</span>

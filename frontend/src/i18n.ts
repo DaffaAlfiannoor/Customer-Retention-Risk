@@ -120,9 +120,10 @@ export const COPY = {
       markReviewed: 'Mark reviewed',
       markUnreviewed: 'Mark unreviewed',
       generateDraft: 'Generate draft',
+      generating: 'Generating…',
       showMore: (n: number) => `Show ${n} more`,
       empty: 'No customers in this segment.',
-      disclaimer: 'Drafts are local templates filled from customer data — not AI-generated. Always review before sending.',
+      disclaimer: 'Drafts are generated 1-by-1 via FastAPI + Gemini (with template fallback). Always review before sending.',
     },
     activity: {
       eyebrow: (total: string, date: string) => `Aggregate view · ${total} customers · cutoff ${date}`,
@@ -291,9 +292,10 @@ export const COPY = {
       markReviewed: 'Tandai ditinjau',
       markUnreviewed: 'Batal tinjau',
       generateDraft: 'Buat draf',
+      generating: 'Membuat…',
       showMore: (n: number) => `Tampilkan ${n} lagi`,
       empty: 'Tidak ada pelanggan di segmen ini.',
-      disclaimer: 'Draf adalah template lokal dari data pelanggan — bukan hasil AI. Selalu tinjau sebelum mengirim.',
+      disclaimer: 'Draf dibuat satu per satu via FastAPI + Gemini (dengan fallback template). Selalu tinjau sebelum mengirim.',
     },
     activity: {
       eyebrow: (total: string, date: string) => `Tampilan agregat · ${total} pelanggan · pembaruan ${date}`,

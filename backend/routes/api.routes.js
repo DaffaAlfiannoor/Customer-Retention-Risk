@@ -23,5 +23,6 @@ api.put("/customers/:customerId", customerController.update);
 api.delete("/customers/:customerId", customerController.remove);
 
 api.put("/follow-ups/:customerId", followUpController.update);
+api.post("/follow-ups/:customerId/generate", followUpController.generate);
 
 module.exports = api;

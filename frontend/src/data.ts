@@ -365,3 +365,12 @@ export async function saveFollowUpApi(
 ): Promise<void> {
   await apiClient.put(`/api/v1/follow-ups/${encodeURIComponent(customerId)}`, payload);
 }
+
+export async function generateFollowUpApi(
+  customerId: string,
+): Promise<{ customerId: string; draft: string; reviewed: boolean; source: string }> {
+  const response = await apiClient.post<{ customerId: string; draft: string; reviewed: boolean; source: string }>(
+    `/api/v1/follow-ups/${encodeURIComponent(customerId)}/generate`,
+  );
+  return response.data;
+}
