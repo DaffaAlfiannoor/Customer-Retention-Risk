@@ -3,16 +3,18 @@ import { Check, Copy, Sparkles } from 'lucide-react';
 import type { Customer, Dataset, Risk } from '../data';
 import { draftFor, pct } from '../data';
 import type { Lang } from '../i18n';
-import { COPY, packageLabel, riskLabel, signalLabel } from '../i18n';
-import { CustomerAvatar, PageHeading, RiskBadge } from '../components';
+import { COPY, packageLabel, riskLabel } from '../i18n';
+import { PageHeading, RiskBadge } from '../components';
 
-export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSelect, lang }: {
+export function FollowUps({ dataset, drafts, onDraft, onGenerateDraft, reviewed, onReviewed, onSelect, lang }: {
   dataset: Dataset; drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
+  onGenerateDraft: (c: Customer) => Promise<void>;
   reviewed: Record<string, boolean>; onReviewed: (id: string, value: boolean) => void; onSelect: (c: Customer) => void;
   lang: Lang;
 }) {
   const [riskFilter, setRiskFilter] = useState<'All' | Risk>('All');
   const [copied, setCopied] = useState('');
+  const [generatingId, setGeneratingId] = useState('');
   const [limit, setLimit] = useState(20);
   const t = COPY[lang].followups;
 
@@ -30,6 +32,15 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
     await navigator.clipboard?.writeText(drafts[customer.id] ?? draftFor(customer));
     setCopied(customer.id);
     setTimeout(() => setCopied(''), 1600);
+  };
+
+  const handleGenerate = async (customer: Customer) => {
+    setGeneratingId(customer.id);
+    try {
+      await onGenerateDraft(customer);
+    } finally {
+      setGeneratingId((current) => (current === customer.id ? '' : current));
+    }
   };
 
   return (
@@ -53,7 +64,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
             <article className={`followup-card panel ${isReviewed ? 'is-reviewed' : ''}`} key={c.id}>
               <div className="followup-head">
                 <button className="followup-person" onClick={() => onSelect(c)}>
-                  <CustomerAvatar id={c.id} />
+                  <div className="avatar" style={{ background: c.risk === 'At risk' ? 'var(--coral)' : 'var(--lime)' }}>{c.id.slice(-3)}</div>
                   <div><strong>{c.id}</strong><span>{packageLabel(c.packageType, lang)} · {c.coachId} · {t.modelScore} {pct(c.probability)}</span></div>
                 </button>
                 <RiskBadge risk={c.risk} lang={lang} />
@@ -67,7 +78,7 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
               </div>
               {text
                 ? <textarea value={text} onChange={(event) => onDraft(c.id, event.target.value)} />
-                : <p className="followup-hint">{t.signals}: {c.signals.slice(0, 2).map((s) => signalLabel(s.key, s.label, lang)).join(' · ') || t.none}</p>}
+                : <p className="followup-hint">{t.signals}: {c.signals.slice(0, 2).map((s) => s.label.toLowerCase()).join(' · ') || t.none}</p>}
               <div className="followup-actions">
                 {text
                   ? (
@@ -76,7 +87,15 @@ export function FollowUps({ dataset, drafts, onDraft, reviewed, onReviewed, onSe
                       <button className="secondary-button" onClick={() => onReviewed(c.id, !isReviewed)}>{isReviewed ? t.markUnreviewed : t.markReviewed}</button>
                     </>
                   )
-                  : <button className="secondary-button" onClick={() => onDraft(c.id, draftFor(c))}><Sparkles size={13} /> {t.generateDraft}</button>}
+                  : (
+                    <button
+                      className="secondary-button"
+                      disabled={generatingId === c.id}
+                      onClick={() => handleGenerate(c)}
+                    >
+                      <Sparkles size={13} /> {generatingId === c.id ? t.generating : t.generateDraft}
+                    </button>
+                  )}
               </div>
             </article>
           );

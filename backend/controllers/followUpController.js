@@ -1,0 +1,93 @@
+const { ValidationError, isPlainObject } = require("../lib/validation");
+const { upsertFollowUp } = require("../models/followUpModel");
+const { getCustomer } = require("../models/customerModel");
+
+const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+
+function fallbackDraftForCustomer(customer) {
+  if (customer.risk === "At risk") {
+    return (
+      "Halo Kak {nama}, kami dari Gymnasyum. Kami melihat kehadiran Kakak belakangan ini cukup berkurang " +
+      "dan ingin memastikan semuanya baik-baik saja. Jika ada kendala jadwal atau hal lain, " +
+      "kami siap membantu mengatur ulang sesi atau membahas program yang lebih cocok. " +
+      "Boleh kami bantu hari ini?"
+    );
+  }
+  return (
+    "Halo Kak {nama}, kami dari Gymnasyum. Kami melihat jadwal latihan Kakak belakangan ini " +
+    "agak berkurang. Apakah ada kendala yang bisa kami bantu, misalnya penyesuaian jadwal sesi? " +
+    "Kabari kami ya, supaya latihan Kakak tetap nyaman dan berjalan sesuai target."
+  );
+}
+
+function update(req, res, next) {
+  try {
+    const customerId = req.params.customerId;
+    const raw = req.body;
+    if (!isPlainObject(raw)) {
+      throw new ValidationError("Request body must be a JSON object.");
+    }
+    const draft = Object.prototype.hasOwnProperty.call(raw, "draft") ? raw.draft : undefined;
+    const reviewed = Object.prototype.hasOwnProperty.call(raw, "reviewed") ? raw.reviewed : undefined;
+    if (draft !== undefined && draft !== null && typeof draft !== "string") {
+      throw new ValidationError("draft must be a string.", "draft");
+    }
+    if (reviewed !== undefined && reviewed !== null && typeof reviewed !== "boolean") {
+      throw new ValidationError("reviewed must be a boolean.", "reviewed");
+    }
+    const saved = upsertFollowUp(req.app.locals.db, customerId, { draft, reviewed });
+    if (!saved) {
+      return res.status(404).json({ error: `Customer '${customerId}' not found.` });
+    }
+    return res.json(saved);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function generate(req, res, next) {
+  try {
+    const db = req.app.locals.db;
+    const customerId = req.params.customerId;
+    const customer = getCustomer(db, customerId);
+    if (!customer) {
+      return res.status(404).json({ error: `Customer '${customerId}' not found.` });
+    }
+
+    let draft = "";
+    let source = "template-fallback";
+    try {
+      const aiResponse = await fetch(`${AI_SERVICE_URL}/generate-follow-up`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tier: customer.risk,
+          signals: customer.signals || [],
+          packageType: customer.packageType,
+          useLlm: true,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (aiResponse.ok) {
+        const payload = await aiResponse.json();
+        if (typeof payload.draft === "string" && payload.draft.trim()) {
+          draft = payload.draft.trim();
+          source = payload.source || "fastapi";
+        }
+      }
+    } catch (err) {
+      console.warn(`AI service unreachable (${err.message}); using template fallback.`);
+    }
+
+    if (!draft) {
+      draft = fallbackDraftForCustomer(customer);
+    }
+
+    const saved = upsertFollowUp(db, customerId, { draft });
+    return res.json({ ...saved, source });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { update, generate };

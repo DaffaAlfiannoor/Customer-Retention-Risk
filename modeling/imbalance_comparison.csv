@@ -1,0 +1,9 @@
+,Standar (baseline),class_weight=balanced,Selisih (balanced - standar)
+f1,0.7633,0.6862,-0.0771
+macro_f1,0.6387,0.6365,-0.0021
+pr_auc,0.8348,0.8344,-0.0004
+recall,0.8148,0.619,-0.1958
+roc_auc,0.7241,0.7235,-0.0006
+balanced_accuracy,0.6349,0.6519,0.017
+precision,0.7179,0.7697,0.0518
+accuracy,0.6817,0.6433,-0.0383
