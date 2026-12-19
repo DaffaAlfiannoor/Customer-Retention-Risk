@@ -2,16 +2,21 @@ import { useMemo, useState } from 'react';
 import { ArrowUpRight, MessageSquareText, Sparkles, Users, Zap, HeartPulse } from 'lucide-react';
 import type { Customer, Dataset, Risk } from '../data';
 import { pct } from '../data';
+import type { Lang } from '../i18n';
+import { COPY, formatDate } from '../i18n';
 import { CustomerDetail, LineChart, PageHeading, Queue, StatTile } from '../components';
 
-export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, onOpenCustomers }: {
+export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, onOpenCustomers, lang, latestDate }: {
   dataset: Dataset; selected: Customer; onSelect: (c: Customer) => void;
   drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
   reviewed: Record<string, boolean>; onReviewed: (id: string, value: boolean) => void;
   onOpenFollowUp: () => void; onOpenCustomers: () => void;
+  lang: Lang; latestDate: string;
 }) {
   const [riskFilter, setRiskFilter] = useState<'All' | Risk>('All');
   const customers = dataset.customers;
+  const t = COPY[lang].overview;
+  const dateLabel = formatDate(latestDate, lang);
 
   const queue = useMemo(
     () => customers.filter((c) => c.risk !== 'Active').sort((a, b) => b.probability - a.probability || a.recentAttendanceRate - b.recentAttendanceRate),
@@ -30,43 +35,43 @@ export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewe
   return (
     <>
       <PageHeading
-        eyebrow={`Data as of ${dataset.meta.cutoff} · ${dataset.meta.totalCustomers.toLocaleString()} customers`}
-        title="Good morning, Andi"
-        lede="A clear view of who may need a thoughtful check-in today."
-        action={<button className="primary-button" onClick={onOpenCustomers}><Users size={17} /> View all customers</button>}
+        eyebrow={t.eyebrow(dateLabel, dataset.meta.totalCustomers.toLocaleString())}
+        title={t.title}
+        lede={t.lede}
+        action={<button className="primary-button" onClick={onOpenCustomers}><Users size={17} /> {t.viewAll}</button>}
       />
       <section className="metrics">
         <StatTile
-          tone="dark" label="Customers tracked" value={dataset.meta.totalCustomers.toLocaleString()}
-          note="one row per customer at the cutoff" icon={<Users size={17} />}
+          tone="dark" label={t.tracked} value={dataset.meta.totalCustomers.toLocaleString()}
+          note={t.trackedNote} icon={<Users size={17} />}
         />
         <StatTile
-          label="Need your attention" value={(totals.atRisk + totals.needAttention).toLocaleString()}
-          note={`${totals.atRisk} at risk · ${totals.needAttention} need attention`} icon={<Zap size={17} />}
+          label={t.attention} value={(totals.atRisk + totals.needAttention).toLocaleString()}
+          note={t.attentionNote(totals.atRisk, totals.needAttention)} icon={<Zap size={17} />}
           progress={{ width: ((totals.atRisk + totals.needAttention) / customers.length) * 100 }}
         />
         <StatTile
-          label="Healthy rhythm" value={pct(totals.active / customers.length)}
-          note={`${totals.active.toLocaleString()} customers below the 50% threshold`} icon={<HeartPulse size={17} />}
+          label={t.healthy} value={pct(totals.active / customers.length)}
+          note={t.healthyNote(totals.active.toLocaleString())} icon={<HeartPulse size={17} />}
           progress={{ width: (totals.active / customers.length) * 100, lime: true }}
         />
         <StatTile
-          tone="lavender" label="Follow-ups ready" value={Object.keys(drafts).length.toLocaleString()}
-          note="Drafts waiting for review" icon={<MessageSquareText size={17} />}
-          action={<button className="text-link" onClick={onOpenFollowUp}>Review drafts <ArrowUpRight size={14} /></button>}
+          tone="lavender" label={t.followupsReady} value={Object.keys(drafts).length.toLocaleString()}
+          note={t.followupsNote} icon={<MessageSquareText size={17} />}
+          action={<button className="text-link" onClick={onOpenFollowUp}>{t.reviewDrafts} <ArrowUpRight size={14} /></button>}
         />
       </section>
 
       <section className="workspace">
         <Queue
           customers={queue} riskFilter={riskFilter} onRiskFilter={setRiskFilter}
-          onSelect={onSelect} selectedId={selected.id} limit={5}
+          onSelect={onSelect} selectedId={selected.id} limit={5} lang={lang}
         />
         <div className="right-column">
           <div className="pulse-panel panel">
             <div className="panel-header">
-              <div><h2>Activity pulse</h2><p>All customers, last 6 weeks before cutoff</p></div>
-              <span className="range">Attendance</span>
+              <div><h2>{t.pulseTitle}</h2><p>{t.pulseSub}</p></div>
+              <span className="range">{t.attendance}</span>
             </div>
             <LineChart
               labels={weekly.labels}
@@ -76,16 +81,16 @@ export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewe
               ]}
             />
             <div className="chart-legend">
-              <span><i className="legend-dark" /> Attendance {weekly.attendance[weekly.attendance.length - 1]}%</span>
-              <span><i className="legend-coral" /> Reschedules {weekly.reschedules[weekly.reschedules.length - 1]}</span>
-              <span className="chart-note">Reschedule line scaled to its peak <ArrowUpRight size={13} /></span>
+              <span><i className="legend-dark" /> {t.attendance} {weekly.attendance[weekly.attendance.length - 1]}%</span>
+              <span><i className="legend-coral" /> {t.reschedules} {weekly.reschedules[weekly.reschedules.length - 1]}</span>
+              <span className="chart-note">{t.rescheduleNote} <ArrowUpRight size={13} /></span>
             </div>
           </div>
           <div className="tip">
             <div className="tip-icon"><Sparkles size={17} /></div>
             <div>
-              <strong>A small check-in can go a long way</strong>
-              <p>{totals.atRisk} customers score above 75% likelihood. Start there.</p>
+              <strong>{t.tipTitle}</strong>
+              <p>{t.tipBody(totals.atRisk)}</p>
             </div>
           </div>
         </div>
@@ -93,7 +98,7 @@ export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewe
 
       <CustomerDetail
         customer={selected} draft={drafts[selected.id] ?? ''} onDraft={onDraft}
-        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp}
+        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp} lang={lang}
       />
     </>
   );

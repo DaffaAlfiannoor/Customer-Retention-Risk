@@ -30,6 +30,7 @@ export type Customer = {
   risk: Risk;
   signals: Signal[];
   weekly: Weekly;
+  updatedAt?: string;
 };
 
 export type Dataset = {
@@ -42,6 +43,7 @@ export type Dataset = {
     modelMetrics: Record<string, number>;
     thresholds: { activeBelow: number; atRiskAbove: number };
     weekly: { labels: string[]; attendance: number[]; reschedules: number[] };
+    updatedAt?: string;
   };
   customers: Customer[];
   drafts?: Record<string, string>;
@@ -56,14 +58,38 @@ export const apiClient = axios.create({
   baseURL: API_BASE_URL || undefined,
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
+  withCredentials: true,
+});
+
+export type SessionUser = { username: string };
+
+export async function fetchMeApi(): Promise<SessionUser> {
+  const response = await apiClient.get<{ user: SessionUser }>('/api/v1/auth/me');
+  return response.data.user;
+}
+
+export async function loginApi(username: string, password: string): Promise<SessionUser> {
+  const response = await apiClient.post<{ user: SessionUser }>('/api/v1/auth/login', { username, password });
+  return response.data.user;
+}
+
+export async function logoutApi(): Promise<void> {
+  await apiClient.post('/api/v1/auth/logout');
+}
+
+apiClient.interceptors.response.use(undefined, (error) => {
+  const url = String(error?.config?.url ?? '');
+  if (error?.response?.status === 401 && !url.endsWith('/auth/login') && !url.endsWith('/auth/me')) {
+    window.dispatchEvent(new Event('auth-expired'));
+  }
+  return Promise.reject(error);
 });
 
 export function extractApiError(err: unknown, fallback = 'Request failed'): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { error?: string } | undefined;
     if (data?.error) return data.error;
-    if (!err.response) return `${fallback} (API unreachable)`;
-    return `${fallback} (HTTP ${err.response.status})`;
+    if (err.message) return err.message;
   }
   return err instanceof Error ? err.message : fallback;
 }
@@ -106,18 +132,11 @@ export const weeklyRate = (customer: Customer) =>
   customer.weekly.scheduled.map((total, i) => ratio(customer.weekly.attended[i], total));
 
 export async function loadDataset(): Promise<Dataset> {
-  try {
-    const response = await apiClient.get<Dataset>('/api/v1/dataset', {
-      timeout: API_BASE_URL ? 15000 : 3000,
-    });
-    if (response.data && Array.isArray(response.data.customers)) {
-      return { ...response.data, apiConnected: true };
-    }
-  } catch {
-    // Fall through to the static snapshot.
+  const response = await apiClient.get<Dataset>('/api/v1/dataset', API_BASE_URL ? undefined : { timeout: 3000 });
+  if (!response.data || !Array.isArray(response.data.customers)) {
+    throw new Error('API returned an unexpected dataset.');
   }
-  const response = await axios.get<Dataset>('/data/customers.json');
-  return { ...response.data, apiConnected: false };
+  return { ...response.data, apiConnected: true };
 }
 
 export function draftFor(customer: Customer): string {
@@ -259,6 +278,46 @@ export function saveAddedCustomers(customers: Customer[]): void {
   } catch {
     // Storage can be blocked; added customers still persist for this session.
   }
+}
+
+const REVIEWED_KEY = 'gymnasyum-reviewed';
+
+export function loadReviewedFallback(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(REVIEWED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveReviewedFallback(reviewed: Record<string, boolean>): void {
+  try {
+    localStorage.setItem(REVIEWED_KEY, JSON.stringify(reviewed));
+  } catch {
+    // Storage can be blocked.
+  }
+}
+
+export function getLatestUpdateDate(dataset: Dataset, extraTimestamp?: string): string {
+  const candidates: string[] = [];
+  if (extraTimestamp) candidates.push(extraTimestamp);
+  if (dataset.meta.updatedAt) candidates.push(dataset.meta.updatedAt);
+  for (const c of dataset.customers) {
+    if (c.updatedAt) candidates.push(c.updatedAt);
+  }
+  let best = '';
+  let bestMs = -Infinity;
+  for (const item of candidates) {
+    const ms = Date.parse(item);
+    if (!Number.isNaN(ms) && ms > bestMs) {
+      bestMs = ms;
+      best = item;
+    }
+  }
+  return best || dataset.meta.cutoff;
 }
 
 export type ScorePreview = {

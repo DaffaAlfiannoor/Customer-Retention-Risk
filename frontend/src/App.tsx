@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Customer, Dataset, Theme } from './data';
-import { applyTheme, draftFor, extractApiError, generateFollowUpApi, loadAddedCustomers, loadDataset, readTheme, saveAddedCustomers, saveFollowUpApi } from './data';
+import axios from 'axios';
+import type { Customer, Dataset, SessionUser, Theme } from './data';
+import {
+  applyTheme,
+  draftFor,
+  extractApiError,
+  fetchMeApi,
+  generateFollowUpApi,
+  getLatestUpdateDate,
+  loadAddedCustomers,
+  loadDataset,
+  logoutApi,
+  readTheme,
+  saveAddedCustomers,
+  saveFollowUpApi,
+  saveReviewedFallback,
+  systemPrefersDark,
+} from './data';
+import type { Lang } from './i18n';
+import { readLang, saveLang } from './i18n';
 import type { Page } from './components';
 import { Sidebar, Topbar } from './components';
+import { Login } from './Login';
 import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
 import { Overview } from './pages/Overview';
 import { Customers } from './pages/Customers';
@@ -30,32 +49,81 @@ export default function App() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [overlay, setOverlay] = useState<Overlay>(null);
-  const [navOpen, setNavOpen] = useState(false);
   const [addedCustomers, setAddedCustomers] = useState<Customer[]>(loadAddedCustomers);
   const [pageSize, setPageSize] = useState(50);
   const [theme, setTheme] = useState<Theme>(readTheme);
+  const [lang, setLang] = useState<Lang>(readLang);
+  const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const draftTimers = useRef<Record<string, number>>({});
 
-  useEffect(() => {
+  const changeLang = (next: Lang) => {
+    setLang(next);
+    saveLang(next);
+  };
+
+  const loadData = () =>
     loadDataset()
       .then((data) => {
-        if (data.apiConnected) {
-          setDataset(data);
-          setDrafts(data.drafts ?? {});
-          setReviewed(data.reviewed ?? {});
-          const top = [...data.customers].sort((a, b) => b.probability - a.probability)[0];
-          if (top) setSelectedId(top.id);
-          return;
-        }
-        const stored = loadAddedCustomers();
-        const existingIds = new Set(data.customers.map((c) => c.id.toUpperCase()));
-        const uniqueStored = stored.filter((c) => !existingIds.has(c.id.toUpperCase()));
-        const merged = [...uniqueStored, ...data.customers];
-        setDataset({ ...data, meta: { ...data.meta, totalCustomers: merged.length }, customers: merged });
-        const top = [...merged].sort((a, b) => b.probability - a.probability)[0];
+        setDataset(data);
+        setDrafts(data.drafts ?? {});
+        setReviewed(data.reviewed ?? {});
+        const top = [...data.customers].sort((a, b) => b.probability - a.probability)[0];
         if (top) setSelectedId(top.id);
+        setError('');
       })
       .catch((reason: Error) => setError(reason.message));
+
+  const resetSession = () => {
+    Object.values(draftTimers.current).forEach((timer) => window.clearTimeout(timer));
+    draftTimers.current = {};
+    setUser(null);
+    setDataset(null);
+    setDrafts({});
+    setReviewed({});
+    setSelectedId('');
+    setLastUpdatedAt('');
+    setError('');
+    setSaveError('');
+    setOverlay(null);
+    setMobileMenuOpen(false);
+  };
+
+  const checkSession = () => {
+    fetchMeApi()
+      .then((me) => {
+        setUser(me);
+        return loadData();
+      })
+      .catch((reason) => {
+        if (axios.isAxiosError(reason) && reason.response?.status === 401) {
+          setUser(null);
+          return;
+        }
+        setError(reason instanceof Error ? reason.message : 'Request failed');
+      });
+  };
+
+  const handleSignedIn = (me: SessionUser) => {
+    setUser(me);
+    setError('');
+    void loadData();
+  };
+
+  const handleLogout = () => {
+    logoutApi()
+      .catch(() => {})
+      .finally(resetSession);
+  };
+
+  useEffect(() => {
+    checkSession();
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('auth-expired', resetSession);
+    return () => window.removeEventListener('auth-expired', resetSession);
   }, []);
 
   useEffect(() => {
@@ -89,27 +157,43 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  if (user === null) {
+    return <Login lang={lang} onLangChange={changeLang} onSignedIn={handleSignedIn} />;
+  }
   if (error) {
     return (
       <div className="boot-state">
-        <h1>Data not found</h1>
+        <h1>Could not load data</h1>
         <p>{error}</p>
-        <code>cd backend && npm start</code>
-        <button className="primary-button" onClick={() => window.location.reload()}>Retry</button>
+        <button
+          className="primary-button"
+          onClick={() => { setError(''); if (user) void loadData(); else checkSession(); }}
+        >
+          Retry
+        </button>
       </div>
     );
   }
-  if (!dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
+  if (user === undefined || !dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
+
+  const isDark = theme === 'dark' || (theme === 'system' && systemPrefersDark());
+  const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
+  const latestDate = getLatestUpdateDate(dataset, lastUpdatedAt);
 
   const selected = dataset.customers.find((c) => c.id === selectedId) ?? dataset.customers[0];
   const onDraft = (id: string, text: string) => {
     setDrafts((current) => ({ ...current, [id]: text }));
+    setLastUpdatedAt(new Date().toISOString());
     if (dataset.apiConnected) {
       window.clearTimeout(draftTimers.current[id]);
       draftTimers.current[id] = window.setTimeout(() => {
         saveFollowUpApi(id, { draft: text })
           .then(() => setSaveError(''))
-          .catch((reason) => setSaveError(extractApiError(reason, 'Could not save follow-up draft.')));
+          .catch((reason) => {
+            if (!(axios.isAxiosError(reason) && reason.response?.status === 401)) {
+              setSaveError(reason instanceof Error ? reason.message : 'Could not save follow-up draft.');
+            }
+          });
       }, 500);
     }
   };
@@ -121,23 +205,34 @@ export default function App() {
     try {
       const result = await generateFollowUpApi(customer.id);
       setDrafts((current) => ({ ...current, [customer.id]: result.draft }));
+      setLastUpdatedAt(new Date().toISOString());
       setSaveError('');
     } catch (reason) {
       setSaveError(extractApiError(reason, 'Could not generate follow-up draft.'));
     }
   };
   const onReviewed = (id: string, value: boolean) => {
-    setReviewed((current) => ({ ...current, [id]: value }));
+    setReviewed((current) => {
+      const next = { ...current, [id]: value };
+      if (!dataset.apiConnected) saveReviewedFallback(next);
+      return next;
+    });
+    setLastUpdatedAt(new Date().toISOString());
     if (dataset.apiConnected) {
       saveFollowUpApi(id, { reviewed: value })
         .then(() => setSaveError(''))
-        .catch((reason) => setSaveError(extractApiError(reason, 'Could not update review status.')));
+        .catch((reason) => {
+          if (!(axios.isAxiosError(reason) && reason.response?.status === 401)) {
+            setSaveError(reason instanceof Error ? reason.message : 'Could not update review status.');
+          }
+        });
     }
   };
   const openFollowUp = () => setPage('Follow-ups');
   const draftCount = Object.keys(drafts).length;
+  const unreviewedDraftCount = Object.keys(drafts).filter((id) => !reviewed[id]).length;
   const reviewedCount = Object.values(reviewed).filter(Boolean).length;
-  const notices = buildNotices(dataset, reviewed);
+  const notices = buildNotices(dataset, reviewed, lang);
 
   const pickCustomer = (customer: Customer) => {
     setSelectedId(customer.id);
@@ -146,17 +241,19 @@ export default function App() {
   };
 
   const onAddCustomer = (customer: Customer) => {
+    const stamped = { ...customer, updatedAt: customer.updatedAt ?? new Date().toISOString() };
+    setLastUpdatedAt(stamped.updatedAt);
     if (!dataset.apiConnected) {
-      const nextAdded = [customer, ...addedCustomers];
+      const nextAdded = [stamped, ...addedCustomers];
       setAddedCustomers(nextAdded);
       saveAddedCustomers(nextAdded);
     }
     setDataset((current) => {
       if (!current) return current;
-      const customers = [customer, ...current.customers];
+      const customers = [stamped, ...current.customers];
       return { ...current, meta: { ...current.meta, totalCustomers: customers.length }, customers };
     });
-    setSelectedId(customer.id);
+    setSelectedId(stamped.id);
     setOverlay(null);
   };
 
@@ -167,55 +264,53 @@ export default function App() {
   return (
     <div className="app">
       <Sidebar
-        page={page} onNavigate={setPage} followUpCount={draftCount}
+        page={page} onNavigate={setPage} followUpCount={unreviewedDraftCount}
         onHowItWorks={() => setOverlay('how')} onSettings={() => setOverlay('settings')}
-        navOpen={navOpen} onNavClose={() => setNavOpen(false)}
+        username={user.username} onLogout={handleLogout}
+        mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)}
+        lang={lang}
       />
       <main className="main">
         <Topbar
+          onOpenMenu={() => setMobileMenuOpen(true)}
           onSearch={() => setOverlay('search')}
           onNotifications={() => setOverlay(overlay === 'notifications' ? null : 'notifications')}
-          onSettings={() => setOverlay('settings')}
-          onMenu={() => { setOverlay(null); setNavOpen(true); }}
-          notificationCount={notices.filter((n) => n.customers.length > 0).length}
+          notificationCount={notices.length}
           notificationsOpen={overlay === 'notifications'}
-          navOpen={navOpen}
+          lang={lang}
+          onLangChange={changeLang}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
         />
-        {!dataset.apiConnected && (
-          <div className="banner banner-warning" role="status">
-            Offline snapshot — the API is unreachable. New customers and drafts stay in this browser only.
-          </div>
-        )}
         {saveError && (
-          <div className="banner banner-error" role="alert">
+          <div className="save-error" role="alert">
             <span>{saveError}</span>
             <button type="button" onClick={() => setSaveError('')}>Dismiss</button>
           </div>
         )}
-        {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} />}
-        {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onOpenAddCustomer={() => setOverlay('add-customer')} />}
-        {page === 'Follow-ups' && <FollowUps {...shared} onGenerateDraft={onGenerateDraft} />}
-        {page === 'Activity' && <Activity dataset={dataset} />}
+        {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} lang={lang} latestDate={latestDate} />}
+        {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onPageSize={setPageSize} onOpenAddCustomer={() => setOverlay('add-customer')} lang={lang} latestDate={latestDate} />}
+        {page === 'Follow-ups' && <FollowUps {...shared} onGenerateDraft={onGenerateDraft} lang={lang} />}
+        {page === 'Activity' && <Activity dataset={dataset} lang={lang} latestDate={latestDate} />}
         <footer>
-          <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} customers · cutoff {dataset.meta.cutoff}</span>
-          <span>Model score from {dataset.meta.modelName} · synthetic data · admin review required.</span>
+          <span>Gymnasyum Pulse · {dataset.meta.totalCustomers.toLocaleString()} {lang === 'id' ? 'pelanggan' : 'customers'} · {latestDate.slice(0, 10)}</span>
+          <span>{dataset.meta.modelName} · {lang === 'id' ? 'data sintetis · tinjauan admin diperlukan.' : 'synthetic data · admin review required.'}</span>
         </footer>
       </main>
 
       {overlay === 'notifications' && (
-        <NotificationsPanel notices={notices} onClose={() => setOverlay(null)} onSelect={pickCustomer} onOpenFollowUp={() => { setOverlay(null); openFollowUp(); }} />
+        <NotificationsPanel notices={notices} onClose={() => setOverlay(null)} onSelect={pickCustomer} onOpenFollowUp={() => { setOverlay(null); openFollowUp(); }} lang={lang} />
       )}
-      {overlay === 'search' && <SearchDialog dataset={dataset} onClose={() => setOverlay(null)} onSelect={pickCustomer} />}
+      {overlay === 'search' && <SearchDialog dataset={dataset} onClose={() => setOverlay(null)} onSelect={pickCustomer} lang={lang} />}
       {overlay === 'settings' && (
         <SettingsDialog
           onClose={() => setOverlay(null)}
-          summary={{ total: dataset.meta.totalCustomers, drafts: draftCount, reviewed: reviewedCount, cutoff: dataset.meta.cutoff }}
-          pageSize={pageSize} onPageSize={setPageSize} meta={dataset.meta}
-          theme={theme} onTheme={setTheme} apiConnected={Boolean(dataset.apiConnected)}
+          summary={{ total: dataset.meta.totalCustomers, drafts: draftCount, reviewed: reviewedCount }}
+          lang={lang}
         />
       )}
-      {overlay === 'how' && <HowItWorksDialog onClose={() => setOverlay(null)} cutoff={dataset.meta.cutoff} horizon={dataset.meta.horizon} />}
-      {overlay === 'add-customer' && <AddCustomerDialog dataset={dataset} onClose={() => setOverlay(null)} onAdd={onAddCustomer} />}
+      {overlay === 'how' && <HowItWorksDialog onClose={() => setOverlay(null)} cutoff={latestDate.slice(0, 10)} horizon={dataset.meta.horizon} lang={lang} />}
+      {overlay === 'add-customer' && <AddCustomerDialog dataset={dataset} onClose={() => setOverlay(null)} onAdd={onAddCustomer} lang={lang} />}
     </div>
   );
 }

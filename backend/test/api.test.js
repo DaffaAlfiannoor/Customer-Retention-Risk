@@ -6,12 +6,13 @@ const path = require("node:path");
 const request = require("supertest");
 
 const { createApp } = require("../server");
-const { rowToCustomer } = require("../lib/db");
+const { rowToCustomer } = require("../models/customerModel");
 const { scoreCustomer } = require("../lib/scoring");
 
 const SOURCE_DB = path.join(__dirname, "..", "data", "gymnasyum.db");
 let tmpDir;
 let app;
+let agent;
 
 const createPayload = {
   packageType: "Monthly",
@@ -71,13 +72,17 @@ before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gymnasyum-express-"));
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   const dbPath = path.join(
     tmpDir,
     `test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`,
   );
   fs.copyFileSync(SOURCE_DB, dbPath);
-  app = createApp({ dbPath });
+  app = createApp({ dbPath, adminUsername: "admin", adminPassword: "test-password" });
+  agent = request.agent(app);
+  const login = await agent.post("/api/v1/auth/login")
+    .send({ username: "admin", password: "test-password" });
+  assert.equal(login.status, 200);
 });
 
 afterEach(() => {
@@ -89,7 +94,7 @@ after(() => {
 });
 
 test("seeded dataset matches expected shape", async () => {
-  const res = await request(app).get("/api/v1/dataset");
+  const res = await agent.get("/api/v1/dataset");
   assert.equal(res.status, 200);
 
   const data = res.body;
@@ -107,12 +112,12 @@ test("seeded dataset matches expected shape", async () => {
 });
 
 test("next id and preview score", async () => {
-  const next = await request(app).get("/api/v1/customers/next-id");
+  const next = await agent.get("/api/v1/customers/next-id");
   assert.equal(next.status, 200);
   assert.match(next.body.nextId, /^CUST-\d{5}$/);
   assert.ok(next.body.coaches.length >= 30);
 
-  const res = await request(app)
+  const res = await agent
     .post("/api/v1/customers/preview-score")
     .send(previewPayload);
   assert.equal(res.status, 200);
@@ -129,10 +134,10 @@ test("next id and preview score", async () => {
 });
 
 test("create, update, follow-up, and delete lifecycle", async () => {
-  const beforeCreate = await request(app).get("/api/v1/dataset");
+  const beforeCreate = await agent.get("/api/v1/dataset");
   const baseline = beforeCreate.body.meta.totalCustomers;
 
-  const createRes = await request(app)
+  const createRes = await agent
     .post("/api/v1/customers")
     .send(createPayload);
   assert.equal(createRes.status, 201);
@@ -142,23 +147,23 @@ test("create, update, follow-up, and delete lifecycle", async () => {
   assert.equal(created.source, "manual");
   assert.equal(created.risk, "At risk");
 
-  const dupRes = await request(app)
+  const dupRes = await agent
     .post("/api/v1/customers")
     .send({ id: created.id, packageType: "Monthly", coachId: "COACH-005" });
   assert.equal(dupRes.status, 409);
   assert.equal(dupRes.body.field, "id");
 
-  const followUpRes = await request(app)
+  const followUpRes = await agent
     .put(`/api/v1/follow-ups/${created.id}`)
     .send({ draft: "Halo, yuk latihan lagi!", reviewed: true });
   assert.equal(followUpRes.status, 200);
 
-  const afterCreate = await request(app).get("/api/v1/dataset");
+  const afterCreate = await agent.get("/api/v1/dataset");
   assert.equal(afterCreate.body.meta.totalCustomers, baseline + 1);
   assert.equal(afterCreate.body.drafts[created.id], "Halo, yuk latihan lagi!");
   assert.equal(afterCreate.body.reviewed[created.id], true);
 
-  const updateRes = await request(app)
+  const updateRes = await agent
     .put(`/api/v1/customers/${created.id}`)
     .send(healthyPayload);
   assert.equal(updateRes.status, 200);
@@ -166,23 +171,23 @@ test("create, update, follow-up, and delete lifecycle", async () => {
   assert.equal(updateRes.body.customer.risk, "Active");
   assert.equal(updateRes.body.customer.ruleScore, 0);
 
-  const deleteRes = await request(app).delete(`/api/v1/customers/${created.id}`);
+  const deleteRes = await agent.delete(`/api/v1/customers/${created.id}`);
   assert.equal(deleteRes.status, 200);
 
-  const afterDelete = await request(app).get("/api/v1/dataset");
+  const afterDelete = await agent.get("/api/v1/dataset");
   assert.equal(afterDelete.body.meta.totalCustomers, baseline);
   assert.equal(afterDelete.body.drafts[created.id], undefined);
   assert.equal(afterDelete.body.reviewed[created.id], undefined);
 });
 
 test("validation rejects invalid inputs", async () => {
-  const packageRes = await request(app)
+  const packageRes = await agent
     .post("/api/v1/customers")
     .send({ packageType: "Weekly", coachId: "COACH-001" });
   assert.equal(packageRes.status, 400);
   assert.equal(packageRes.body.field, "packageType");
 
-  const contactRes = await request(app)
+  const contactRes = await agent
     .post("/api/v1/customers")
     .send({
       packageType: "Monthly",
