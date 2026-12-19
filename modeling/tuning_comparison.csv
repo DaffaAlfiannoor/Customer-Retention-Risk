@@ -1,0 +1,9 @@
+,Sebelum tuning (baseline),Sesudah tuning,Selisih
+f1,0.7633,0.7633,0.0
+macro_f1,0.6387,0.6387,0.0
+pr_auc,0.8348,0.8346,-0.0002
+recall,0.8148,0.8148,0.0
+roc_auc,0.7241,0.7239,-0.0002
+balanced_accuracy,0.6349,0.6349,0.0
+precision,0.7179,0.7179,0.0
+accuracy,0.6817,0.6817,0.0

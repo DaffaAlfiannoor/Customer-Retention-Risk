@@ -25,5 +25,11 @@
     "package_type"
   ],
   "target": "needs_follow_up",
-  "model": "Logistic Regression"
+  "model": "Logistic Regression (tuned)",
+  "best_params": {
+    "C": 10,
+    "class_weight": null,
+    "penalty": "l1",
+    "solver": "liblinear"
+  }
 }
