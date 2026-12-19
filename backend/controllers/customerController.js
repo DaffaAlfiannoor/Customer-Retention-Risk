@@ -1,5 +1,5 @@
 const { ValidationError, isPlainObject, normalizeCustomerPayload } = require("../lib/validation");
-const { scoreCustomer } = require("../lib/scoring");
+const { scoreCustomerViaApi } = require("../lib/scoring");
 const customerModel = require("../models/customerModel");
 
 function nextId(req, res) {
@@ -10,10 +10,10 @@ function nextId(req, res) {
   });
 }
 
-function previewScore(req, res, next) {
+async function previewScore(req, res, next) {
   try {
     const normalized = normalizeCustomerPayload(req.body);
-    const scored = scoreCustomer(normalized);
+    const scored = await scoreCustomerViaApi(normalized);
     res.json({
       probability: scored.probability,
       risk: scored.risk,
@@ -35,14 +35,14 @@ function previewScore(req, res, next) {
   }
 }
 
-function create(req, res, next) {
+async function create(req, res, next) {
   try {
     const db = req.app.locals.db;
     const normalized = normalizeCustomerPayload(req.body);
     if (!normalized.id) {
       normalized.id = customerModel.nextCustomerId(db);
     }
-    const scored = scoreCustomer(normalized);
+    const scored = await scoreCustomerViaApi(normalized);
     try {
       const created = customerModel.insertCustomer(db, scored, "manual");
       res.status(201).json({ customer: created });
@@ -57,7 +57,7 @@ function create(req, res, next) {
   }
 }
 
-function update(req, res, next) {
+async function update(req, res, next) {
   try {
     const db = req.app.locals.db;
     const customerId = req.params.customerId;
@@ -70,7 +70,7 @@ function update(req, res, next) {
     }
     const merged = { ...req.body, id: customerId };
     const normalized = normalizeCustomerPayload(merged, { requireId: true });
-    const scored = scoreCustomer(normalized);
+    const scored = await scoreCustomerViaApi(normalized);
     const updated = customerModel.updateCustomerRecord(db, customerId, scored);
     if (!updated) {
       return res.status(404).json({ error: `Customer '${customerId}' not found.` });

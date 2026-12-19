@@ -1,16 +1,58 @@
-"""FastAPI service for real-time per-customer follow-up draft generation."""
+"""FastAPI service for ML risk prediction and real-time per-customer follow-up draft generation."""
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+import joblib
+import pandas as pd
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_MODEL_DIR = BASE_DIR.parent / "modeling"
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", str(DEFAULT_MODEL_DIR)))
+
+RISK_MODEL = None
+FEATURE_COLUMNS: list[str] = []
+TIER_CONFIG: dict[str, Any] = {"t_attention": 0.5, "t_risk": 0.7}
+
+if (MODEL_DIR / "risk_model.joblib").exists():
+    RISK_MODEL = joblib.load(MODEL_DIR / "risk_model.joblib")
+if (MODEL_DIR / "feature_columns.json").exists():
+    FEATURE_COLUMNS = json.loads((MODEL_DIR / "feature_columns.json").read_text(encoding="utf-8")).get("features", [])
+if (MODEL_DIR / "tier_config.json").exists():
+    TIER_CONFIG = json.loads((MODEL_DIR / "tier_config.json").read_text(encoding="utf-8"))
+
+CAMEL_TO_SNAKE = {
+    "attendanceRate": "attendance_rate",
+    "recentAttendanceRate": "recent_attendance_rate",
+    "attendedSessions": "attended_sessions",
+    "missedSessions": "missed_sessions",
+    "visitFrequency": "visit_frequency",
+    "attendanceTrend": "attendance_trend",
+    "maxConsecutiveAbsences": "max_consecutive_absences",
+    "daysSinceLastVisit": "days_since_last_visit",
+    "packageUsageRatio": "package_usage_ratio",
+    "daysToPackageExpiry": "days_to_package_expiry",
+    "renewalCount": "renewal_count",
+    "rescheduleCount": "reschedule_count",
+    "rescheduleRate": "reschedule_rate",
+    "adminContactCount": "admin_contact_count",
+    "inboundContactCount": "inbound_contact_count",
+    "outboundContactCount": "outbound_contact_count",
+    "noResponseCount": "no_response_count",
+    "followUpCount": "follow_up_count",
+    "resolvedCount": "resolved_count",
+    "packageType": "package_type",
+}
 
 TEMPLATE = {
     "Need attention": (
@@ -52,6 +94,35 @@ class GenerateResponse(BaseModel):
     draft: str
     source: str
     model: str | None = None
+
+
+class PredictRequest(BaseModel):
+    attendanceRate: float
+    recentAttendanceRate: float
+    attendedSessions: int
+    missedSessions: int
+    visitFrequency: float
+    attendanceTrend: float
+    maxConsecutiveAbsences: int
+    daysSinceLastVisit: int
+    packageUsageRatio: float
+    daysToPackageExpiry: int
+    renewalCount: int
+    rescheduleCount: int
+    rescheduleRate: float
+    adminContactCount: int
+    inboundContactCount: int
+    outboundContactCount: int
+    noResponseCount: int
+    followUpCount: int
+    resolvedCount: int
+    packageType: str
+
+
+class PredictResponse(BaseModel):
+    probability: float
+    risk: str
+    model: str
 
 
 def normalize_tier(tier: str) -> str:
@@ -108,9 +179,38 @@ Aturan:
 def health() -> dict[str, Any]:
     return {
         "status": "ok",
+        "riskModelLoaded": RISK_MODEL is not None,
         "geminiConfigured": bool(API_KEY),
         "model": GEMINI_MODEL,
     }
+
+
+@app.post("/predict", response_model=PredictResponse)
+def predict(payload: PredictRequest) -> PredictResponse:
+    if RISK_MODEL is None:
+        raise HTTPException(status_code=503, detail="risk_model.joblib not loaded.")
+
+    data = payload.model_dump()
+    row = {snake: data[camel] for camel, snake in CAMEL_TO_SNAKE.items()}
+    cols = FEATURE_COLUMNS or list(row.keys())
+    frame = pd.DataFrame([{col: row[col] for col in cols}])
+
+    probability = round(float(RISK_MODEL.predict_proba(frame)[0, 1]), 3)
+    t_attention = float(TIER_CONFIG.get("t_attention", 0.5))
+    t_risk = float(TIER_CONFIG.get("t_risk", 0.7))
+
+    if probability >= t_risk:
+        risk = "At risk"
+    elif probability >= t_attention:
+        risk = "Need attention"
+    else:
+        risk = "Active"
+
+    return PredictResponse(
+        probability=probability,
+        risk=risk,
+        model="Logistic Regression (risk_model.joblib)",
+    )
 
 
 @app.post("/generate-follow-up", response_model=GenerateResponse)

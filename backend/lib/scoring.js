@@ -3,6 +3,7 @@
 
 const model = require("../model.json");
 
+const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 const ACTIVE_BELOW = 0.5;
 const AT_RISK_ABOVE = 0.75;
 
@@ -40,9 +41,7 @@ function scoreCustomer(record) {
   });
 
   const probability = round3(1 / (1 + Math.exp(-z)));
-  const signals = SIGNAL_RULES
-    .filter((rule) => rule.test(record[rule.field]))
-    .map((rule) => ({ key: rule.key, label: rule.label, value: round3(record[rule.field]) }));
+  const signals = computeSignals(record);
 
   return {
     ...record,
@@ -53,4 +52,58 @@ function scoreCustomer(record) {
   };
 }
 
-module.exports = { ACTIVE_BELOW, AT_RISK_ABOVE, SIGNAL_RULES, round3, riskTier, scoreCustomer };
+function computeSignals(record) {
+  return SIGNAL_RULES
+    .filter((rule) => rule.test(record[rule.field]))
+    .map((rule) => ({ key: rule.key, label: rule.label, value: round3(record[rule.field]) }));
+}
+
+async function scoreCustomerViaApi(record) {
+  const signals = computeSignals(record);
+  try {
+    const response = await fetch(`${AI_SERVICE_URL}/predict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        attendanceRate: record.attendanceRate,
+        recentAttendanceRate: record.recentAttendanceRate,
+        attendedSessions: record.attendedSessions,
+        missedSessions: record.missedSessions,
+        visitFrequency: record.visitFrequency,
+        attendanceTrend: record.attendanceTrend,
+        maxConsecutiveAbsences: record.maxConsecutiveAbsences,
+        daysSinceLastVisit: record.daysSinceLastVisit,
+        packageUsageRatio: record.packageUsageRatio,
+        daysToPackageExpiry: record.daysToPackageExpiry,
+        renewalCount: record.renewalCount,
+        rescheduleCount: record.rescheduleCount,
+        rescheduleRate: record.rescheduleRate,
+        adminContactCount: record.adminContactCount,
+        inboundContactCount: record.inboundContactCount,
+        outboundContactCount: record.outboundContactCount,
+        noResponseCount: record.noResponseCount,
+        followUpCount: record.followUpCount,
+        resolvedCount: record.resolvedCount,
+        packageType: record.packageType,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.ok) {
+      const payload = await response.json();
+      if (typeof payload.probability === "number" && typeof payload.risk === "string") {
+        return {
+          ...record,
+          probability: round3(payload.probability),
+          ruleScore: signals.length,
+          risk: payload.risk,
+          signals,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn(`FastAPI /predict unreachable (${err.message}); using local model.json fallback.`);
+  }
+  return scoreCustomer(record);
+}
+
+module.exports = { ACTIVE_BELOW, AT_RISK_ABOVE, SIGNAL_RULES, round3, riskTier, scoreCustomer, scoreCustomerViaApi };
