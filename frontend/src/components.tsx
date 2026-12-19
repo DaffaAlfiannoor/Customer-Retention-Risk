@@ -11,9 +11,9 @@ import { COPY, packageLabel, riskLabel } from './i18n';
 
 export type Page = 'Overview' | 'Customers' | 'Follow-ups' | 'Activity';
 
-export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings, onLogout, mobileOpen, onCloseMobile, lang }: {
+export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSettings, username, onLogout, mobileOpen, onCloseMobile, lang }: {
   page: Page; onNavigate: (p: Page) => void; followUpCount: number;
-  onHowItWorks: () => void; onSettings: () => void; onLogout: () => void;
+  onHowItWorks: () => void; onSettings: () => void; username: string; onLogout: () => void;
   mobileOpen: boolean; onCloseMobile: () => void; lang: Lang;
 }) {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -36,7 +36,7 @@ export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSetti
         <div className="studio-label">STUDIO PULSE</div>
         <nav>
           {items.map(([label, Icon]) => (
-            <button key={label} className={page === label ? 'nav-item active' : 'nav-item'} onClick={() => handleNav(label)}>
+            <button key={label} className={page === label ? 'nav-item active' : 'nav-item'} aria-current={page === label ? 'page' : undefined} onClick={() => handleNav(label)}>
               <Icon size={18} /><span>{t[label]}</span>
               {label === 'Follow-ups' && followUpCount > 0 && <em>{followUpCount}</em>}
             </button>
@@ -62,8 +62,8 @@ export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSetti
               </div>
             )}
             <div className="user">
-              <div className="avatar avatar-small">AN</div>
-              <div><strong>Andi Nurhayati</strong><small>{t.role}</small></div>
+              <div className="avatar avatar-small">{username.slice(0, 2).toUpperCase()}</div>
+              <div><strong>{username}</strong><small>{t.role}</small></div>
               <button
                 type="button"
                 className="user-more"

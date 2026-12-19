@@ -9,6 +9,10 @@ class ValidationError extends Error {
   }
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 const VALID_PACKAGES = ["Monthly", "Quarterly", "Annual"];
 const OBSERVATION_WEEKS = 85 / 7; // Jan 6, 2025 -> Mar 31, 2025, same as scoring_service.py
 
@@ -62,6 +66,23 @@ const schema = Joi.object({
   followUpCount: Joi.number().integer().min(0).max(100),
   resolvedCount: Joi.number().integer().min(0).max(100),
 }).unknown(true);
+
+const loginSchema = Joi.object({
+  username: Joi.string().trim().min(1).max(60).required(),
+  password: Joi.string().min(1).max(200).required(),
+});
+
+function validateLoginPayload(payload) {
+  if (!isPlainObject(payload)) {
+    throw new ValidationError("Request body must be a JSON object.");
+  }
+  const { error, value } = loginSchema.validate(payload, { abortEarly: true });
+  if (error) {
+    const detail = error.details[0];
+    throw new ValidationError(detail.message, detail.path[0] ?? detail.context?.key);
+  }
+  return { username: value.username, password: value.password };
+}
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -252,4 +273,10 @@ function normalizeCustomerPayload(payload, { requireId = false } = {}) {
   };
 }
 
-module.exports = { ValidationError, VALID_PACKAGES, normalizeCustomerPayload };
+module.exports = {
+  ValidationError,
+  VALID_PACKAGES,
+  isPlainObject,
+  normalizeCustomerPayload,
+  validateLoginPayload,
+};

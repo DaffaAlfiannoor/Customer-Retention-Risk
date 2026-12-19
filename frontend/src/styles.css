@@ -2337,3 +2337,17 @@ footer {
   .sidebar{display:flex!important}
 }
 .sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+/* --- login --- */
+.login-screen{min-height:100vh;display:grid;place-items:center;background:var(--bg);padding:24px}
+.login-card{position:relative;width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:28px;display:grid;gap:14px;color:var(--ink);box-shadow:0 12px 32px rgba(23,36,58,.12)}
+.login-lang{position:absolute;top:14px;right:14px;display:flex}
+.login-card .brand{color:var(--ink);padding:0;font-size:21px}
+.login-card .brand-dot{color:var(--olive)}
+.login-card h1{font-family:Fraunces,serif;font-size:24px;margin:0 0 4px;letter-spacing:-.6px}
+.login-card p{margin:0;color:var(--muted);font-size:12px}
+.login-card .primary-button{justify-content:center;width:100%}
+.login-card .primary-button:disabled{opacity:.65;cursor:progress}
+.login-card .login-error{background:var(--coral-bg);color:var(--coral-text);border-radius:8px;padding:10px 12px;font-size:11px}
+.save-error{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--coral-bg);color:var(--coral-text);border-radius:8px;padding:10px 12px;font-size:11px;margin-bottom:12px}
+.save-error button{background:none;color:inherit;text-decoration:underline;font-size:11px}

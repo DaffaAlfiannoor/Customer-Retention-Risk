@@ -58,6 +58,31 @@ export const apiClient = axios.create({
   baseURL: API_BASE_URL || undefined,
   headers: { 'Content-Type': 'application/json' },
   timeout: 15000,
+  withCredentials: true,
+});
+
+export type SessionUser = { username: string };
+
+export async function fetchMeApi(): Promise<SessionUser> {
+  const response = await apiClient.get<{ user: SessionUser }>('/api/v1/auth/me');
+  return response.data.user;
+}
+
+export async function loginApi(username: string, password: string): Promise<SessionUser> {
+  const response = await apiClient.post<{ user: SessionUser }>('/api/v1/auth/login', { username, password });
+  return response.data.user;
+}
+
+export async function logoutApi(): Promise<void> {
+  await apiClient.post('/api/v1/auth/logout');
+}
+
+apiClient.interceptors.response.use(undefined, (error) => {
+  const url = String(error?.config?.url ?? '');
+  if (error?.response?.status === 401 && !url.endsWith('/auth/login') && !url.endsWith('/auth/me')) {
+    window.dispatchEvent(new Event('auth-expired'));
+  }
+  return Promise.reject(error);
 });
 
 export function extractApiError(err: unknown, fallback = 'Request failed'): string {
@@ -107,20 +132,11 @@ export const weeklyRate = (customer: Customer) =>
   customer.weekly.scheduled.map((total, i) => ratio(customer.weekly.attended[i], total));
 
 export async function loadDataset(): Promise<Dataset> {
-  if (API_BASE_URL) {
-    const response = await apiClient.get<Dataset>('/api/v1/dataset');
-    return { ...response.data, apiConnected: true };
+  const response = await apiClient.get<Dataset>('/api/v1/dataset', API_BASE_URL ? undefined : { timeout: 3000 });
+  if (!response.data || !Array.isArray(response.data.customers)) {
+    throw new Error('API returned an unexpected dataset.');
   }
-  try {
-    const response = await apiClient.get<Dataset>('/api/v1/dataset', { timeout: 3000 });
-    if (response.data && Array.isArray(response.data.customers)) {
-      return { ...response.data, apiConnected: true };
-    }
-  } catch {
-    // Backend API not running on same origin; fall back to static snapshot.
-  }
-  const response = await axios.get<Dataset>('/data/customers.json');
-  return { ...response.data, apiConnected: false };
+  return { ...response.data, apiConnected: true };
 }
 
 export function draftFor(customer: Customer): string {

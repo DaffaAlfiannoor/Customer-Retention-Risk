@@ -208,9 +208,13 @@ export const COPY = {
       saving: 'Saving…',
     },
     auth: {
-      signedOutTitle: 'You have signed out',
-      signedOutBody: 'Your session for Gymnasyum Pulse has ended. Sign back in to continue managing customer retention.',
-      signIn: 'Sign in as Andi Nurhayati',
+      title: 'Sign in',
+      subtitle: 'Gymnasyum Pulse admin',
+      username: 'Username',
+      password: 'Password',
+      signIn: 'Sign in',
+      signingIn: 'Signing in…',
+      failed: 'Sign in failed',
     },
   },
   id: {
@@ -375,9 +379,13 @@ export const COPY = {
       saving: 'Menyimpan…',
     },
     auth: {
-      signedOutTitle: 'Anda telah keluar',
-      signedOutBody: 'Sesi Gymnasyum Pulse Anda telah berakhir. Masuk kembali untuk melanjutkan pengelolaan retensi pelanggan.',
-      signIn: 'Masuk sebagai Andi Nurhayati',
+      title: 'Masuk',
+      subtitle: 'Admin Gymnasyum Pulse',
+      username: 'Nama pengguna',
+      password: 'Kata sandi',
+      signIn: 'Masuk',
+      signingIn: 'Memproses…',
+      failed: 'Gagal masuk',
     },
   },
 } as const;

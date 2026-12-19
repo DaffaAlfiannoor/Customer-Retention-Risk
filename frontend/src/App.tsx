@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Customer, Dataset, Theme } from './data';
+import axios from 'axios';
+import type { Customer, Dataset, SessionUser, Theme } from './data';
 import {
   applyTheme,
+  fetchMeApi,
   getLatestUpdateDate,
   loadAddedCustomers,
   loadDataset,
-  loadReviewedFallback,
+  logoutApi,
   readTheme,
   saveAddedCustomers,
   saveFollowUpApi,
@@ -13,9 +15,10 @@ import {
   systemPrefersDark,
 } from './data';
 import type { Lang } from './i18n';
-import { COPY, readLang, saveLang } from './i18n';
+import { readLang, saveLang } from './i18n';
 import type { Page } from './components';
 import { Sidebar, Topbar } from './components';
+import { Login } from './Login';
 import { AddCustomerDialog, HowItWorksDialog, NotificationsPanel, SearchDialog, SettingsDialog, buildNotices } from './overlays';
 import { Overview } from './pages/Overview';
 import { Customers } from './pages/Customers';
@@ -37,6 +40,7 @@ function pageFromUrl(): Page {
 export default function App() {
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [error, setError] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [page, setPage] = useState<Page>(pageFromUrl);
   const [selectedId, setSelectedId] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -46,32 +50,77 @@ export default function App() {
   const [pageSize, setPageSize] = useState(50);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [lang, setLang] = useState<Lang>(readLang);
-  const [signedOut, setSignedOut] = useState(false);
+  const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
   const [lastUpdatedAt, setLastUpdatedAt] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const draftTimers = useRef<Record<string, number>>({});
 
-  useEffect(() => {
+  const changeLang = (next: Lang) => {
+    setLang(next);
+    saveLang(next);
+  };
+
+  const loadData = () =>
     loadDataset()
       .then((data) => {
-        if (data.apiConnected) {
-          setDataset(data);
-          setDrafts(data.drafts ?? {});
-          setReviewed(data.reviewed ?? {});
-          const top = [...data.customers].sort((a, b) => b.probability - a.probability)[0];
-          if (top) setSelectedId(top.id);
-          return;
-        }
-        const stored = loadAddedCustomers();
-        const existingIds = new Set(data.customers.map((c) => c.id.toUpperCase()));
-        const uniqueStored = stored.filter((c) => !existingIds.has(c.id.toUpperCase()));
-        const merged = [...uniqueStored, ...data.customers];
-        setDataset({ ...data, meta: { ...data.meta, totalCustomers: merged.length }, customers: merged });
-        setReviewed(loadReviewedFallback());
-        const top = [...merged].sort((a, b) => b.probability - a.probability)[0];
+        setDataset(data);
+        setDrafts(data.drafts ?? {});
+        setReviewed(data.reviewed ?? {});
+        const top = [...data.customers].sort((a, b) => b.probability - a.probability)[0];
         if (top) setSelectedId(top.id);
+        setError('');
       })
       .catch((reason: Error) => setError(reason.message));
+
+  const resetSession = () => {
+    Object.values(draftTimers.current).forEach((timer) => window.clearTimeout(timer));
+    draftTimers.current = {};
+    setUser(null);
+    setDataset(null);
+    setDrafts({});
+    setReviewed({});
+    setSelectedId('');
+    setLastUpdatedAt('');
+    setError('');
+    setSaveError('');
+    setOverlay(null);
+    setMobileMenuOpen(false);
+  };
+
+  const checkSession = () => {
+    fetchMeApi()
+      .then((me) => {
+        setUser(me);
+        return loadData();
+      })
+      .catch((reason) => {
+        if (axios.isAxiosError(reason) && reason.response?.status === 401) {
+          setUser(null);
+          return;
+        }
+        setError(reason instanceof Error ? reason.message : 'Request failed');
+      });
+  };
+
+  const handleSignedIn = (me: SessionUser) => {
+    setUser(me);
+    setError('');
+    void loadData();
+  };
+
+  const handleLogout = () => {
+    logoutApi()
+      .catch(() => {})
+      .finally(resetSession);
+  };
+
+  useEffect(() => {
+    checkSession();
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('auth-expired', resetSession);
+    return () => window.removeEventListener('auth-expired', resetSession);
   }, []);
 
   useEffect(() => {
@@ -105,30 +154,27 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  if (signedOut) {
-    const tAuth = COPY[lang].auth;
+  if (user === null) {
+    return <Login lang={lang} onLangChange={changeLang} onSignedIn={handleSignedIn} />;
+  }
+  if (error) {
     return (
       <div className="boot-state">
-        <div className="panel auth-card">
-          <div className="brand-mark"><span aria-hidden="true">g</span></div>
-          <h1>{tAuth.signedOutTitle}</h1>
-          <p>{tAuth.signedOutBody}</p>
-          <button className="primary-button" onClick={() => setSignedOut(false)}>{tAuth.signIn}</button>
-        </div>
+        <h1>Could not load data</h1>
+        <p>{error}</p>
+        <button
+          className="primary-button"
+          onClick={() => { setError(''); if (user) void loadData(); else checkSession(); }}
+        >
+          Retry
+        </button>
       </div>
     );
   }
-  if (error) {
-    return <div className="boot-state"><h1>Data not found</h1><p>{error}</p><code>python data_science/scripts/export_frontend_data.py</code></div>;
-  }
-  if (!dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
+  if (user === undefined || !dataset) return <div className="boot-state"><div className="brand-mark">g</div><p>Loading customers…</p></div>;
 
   const isDark = theme === 'dark' || (theme === 'system' && systemPrefersDark());
   const toggleTheme = () => setTheme(isDark ? 'light' : 'dark');
-  const changeLang = (next: Lang) => {
-    setLang(next);
-    saveLang(next);
-  };
   const latestDate = getLatestUpdateDate(dataset, lastUpdatedAt);
 
   const selected = dataset.customers.find((c) => c.id === selectedId) ?? dataset.customers[0];
@@ -138,7 +184,13 @@ export default function App() {
     if (dataset.apiConnected) {
       window.clearTimeout(draftTimers.current[id]);
       draftTimers.current[id] = window.setTimeout(() => {
-        saveFollowUpApi(id, { draft: text }).catch(() => {});
+        saveFollowUpApi(id, { draft: text })
+          .then(() => setSaveError(''))
+          .catch((reason) => {
+            if (!(axios.isAxiosError(reason) && reason.response?.status === 401)) {
+              setSaveError(reason instanceof Error ? reason.message : 'Could not save follow-up draft.');
+            }
+          });
       }, 500);
     }
   };
@@ -150,7 +202,13 @@ export default function App() {
     });
     setLastUpdatedAt(new Date().toISOString());
     if (dataset.apiConnected) {
-      saveFollowUpApi(id, { reviewed: value }).catch(() => {});
+      saveFollowUpApi(id, { reviewed: value })
+        .then(() => setSaveError(''))
+        .catch((reason) => {
+          if (!(axios.isAxiosError(reason) && reason.response?.status === 401)) {
+            setSaveError(reason instanceof Error ? reason.message : 'Could not update review status.');
+          }
+        });
     }
   };
   const openFollowUp = () => setPage('Follow-ups');
@@ -191,7 +249,7 @@ export default function App() {
       <Sidebar
         page={page} onNavigate={setPage} followUpCount={unreviewedDraftCount}
         onHowItWorks={() => setOverlay('how')} onSettings={() => setOverlay('settings')}
-        onLogout={() => setSignedOut(true)}
+        username={user.username} onLogout={handleLogout}
         mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)}
         lang={lang}
       />
@@ -207,6 +265,12 @@ export default function App() {
           isDark={isDark}
           onToggleTheme={toggleTheme}
         />
+        {saveError && (
+          <div className="save-error" role="alert">
+            <span>{saveError}</span>
+            <button type="button" onClick={() => setSaveError('')}>Dismiss</button>
+          </div>
+        )}
         {page === 'Overview' && <Overview {...shared} onOpenCustomers={() => setPage('Customers')} lang={lang} latestDate={latestDate} />}
         {page === 'Customers' && <Customers {...shared} pageSize={pageSize} onPageSize={setPageSize} onOpenAddCustomer={() => setOverlay('add-customer')} lang={lang} latestDate={latestDate} />}
         {page === 'Follow-ups' && <FollowUps {...shared} lang={lang} />}
