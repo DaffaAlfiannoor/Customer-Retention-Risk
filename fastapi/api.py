@@ -42,7 +42,7 @@ def load_env_files() -> None:
 
 load_env_files()
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 DEFAULT_MODEL_DIR = BASE_DIR.parent / "modeling"
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", str(DEFAULT_MODEL_DIR)))
 
