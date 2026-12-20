@@ -33,7 +33,7 @@ Untuk menjawab masalah tersebut, komponen AI pada proyek ini menyelesaikan dua h
 ### B. API & Layanan Eksternal
 | Layanan | Fungsi | Sumber |
 |---|---|---|
-| **Google Gemini API** (`gemini-2.5-flash`) | Menghasilkan draf pesan *follow-up* per pelanggan pada layanan `fastapi/main.py` melalui environment variable `GEMINI_API_KEY`. | [Google AI for Developers (Gemini API)](https://ai.google.dev/) |
+| **Google Gemini API** (`gemini-2.5-flash`) | Menghasilkan draf pesan *follow-up* per pelanggan pada layanan `fastapi/api.py` melalui environment variable `GEMINI_API_KEY`. | [Google AI for Developers (Gemini API)](https://ai.google.dev/) |
 
 ### C. Library & Framework
 | Bagian | Library / Framework | Fungsi | Sumber |
