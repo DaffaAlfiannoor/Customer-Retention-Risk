@@ -6,7 +6,7 @@ Prototipe sistem pemantauan risiko retensi pelanggan (*Customer Engagement Dashb
 
 ## 1. Permasalahan yang Diselesaikan oleh Model AI
 
-Gymnasyum menghadapi kendala dalam mengidentifikasi pelanggan yang mulai kurang aktif dan berisiko berhenti menggunakan layanan (*churn*). Sebelumnya, data aktivitas pelanggan—seperti tingkat kehadiran (*attendance*), riwayat penjadwalan ulang (*reschedule*), sisa penggunaan paket, serta riwayat kontak admin—belum diolah secara terpadu sehingga identifikasi pelanggan yang perlu dihubungi masih bergantung pada pengamatan manual.
+Gymnasyum menghadapi kendala dalam mengidentifikasi pelanggan yang mulai kurang aktif dan berisiko berhenti menggunakan layanan (*churn*). Sebelumnya, data aktivitas pelanggan seperti tingkat kehadiran (*attendance*), riwayat penjadwalan ulang (*reschedule*), sisa penggunaan paket, serta riwayat kontak admin—belum diolah secara terpadu sehingga identifikasi pelanggan yang perlu dihubungi masih bergantung pada pengamatan manual.
 
 Untuk menjawab masalah tersebut, komponen AI pada proyek ini menyelesaikan dua hal utama:
 
