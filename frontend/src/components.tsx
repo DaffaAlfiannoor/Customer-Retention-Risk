@@ -71,7 +71,7 @@ export function Sidebar({ page, onNavigate, followUpCount, onHowItWorks, onSetti
                 aria-label="User menu"
                 aria-expanded={userMenuOpen}
               >
-                <MoreHorizontal size={17} />
+                <MoreHorizontal size={20} />
               </button>
             </div>
           </div>
