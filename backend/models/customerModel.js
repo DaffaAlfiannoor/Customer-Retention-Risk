@@ -1,7 +1,7 @@
 const ID_PATTERN = /^CUST-(\d+)$/i;
 
 const CUSTOMER_COLUMNS = `
-  id, package_type, coach_id, personal_training, preferred_visits_per_week,
+  id, name, package_type, coach_id, personal_training, preferred_visits_per_week,
   attendance_rate, recent_attendance_rate, attendance_trend, attended_sessions, missed_sessions,
   visit_frequency, max_consecutive_absences, days_since_last_visit, package_usage_ratio,
   days_to_package_expiry, renewal_count, reschedule_count, reschedule_rate,
@@ -10,7 +10,7 @@ const CUSTOMER_COLUMNS = `
   source, created_at, updated_at
 `;
 
-const CUSTOMER_PLACEHOLDERS = Array.from({ length: 32 }, () => "?").join(", ");
+const CUSTOMER_PLACEHOLDERS = Array.from({ length: 33 }, () => "?").join(", ");
 
 function nowIso() {
   return new Date().toISOString();
@@ -19,6 +19,7 @@ function nowIso() {
 function rowToCustomer(row) {
   return {
     id: row.id,
+    name: row.name || "",
     packageType: row.package_type,
     coachId: row.coach_id,
     personalTraining: Boolean(row.personal_training),
@@ -85,6 +86,7 @@ function insertCustomer(db, scored, source = "manual") {
      VALUES (${CUSTOMER_PLACEHOLDERS})`,
   ).run(
     scored.id,
+    scored.name || "",
     scored.packageType,
     scored.coachId,
     scored.personalTraining ? 1 : 0,
@@ -124,7 +126,7 @@ function updateCustomerRecord(db, customerId, scored) {
   const now = nowIso();
   const result = db.prepare(
     `UPDATE customers SET
-      package_type = ?, coach_id = ?, personal_training = ?, preferred_visits_per_week = ?,
+      name = ?, package_type = ?, coach_id = ?, personal_training = ?, preferred_visits_per_week = ?,
       attendance_rate = ?, recent_attendance_rate = ?, attendance_trend = ?,
       attended_sessions = ?, missed_sessions = ?, visit_frequency = ?,
       max_consecutive_absences = ?, days_since_last_visit = ?, package_usage_ratio = ?,
@@ -135,6 +137,7 @@ function updateCustomerRecord(db, customerId, scored) {
       updated_at = ?
     WHERE id = ?`,
   ).run(
+    scored.name || "",
     scored.packageType,
     scored.coachId,
     scored.personalTraining ? 1 : 0,
@@ -170,6 +173,13 @@ function updateCustomerRecord(db, customerId, scored) {
   return getCustomer(db, customerId);
 }
 
+function updateCustomerName(db, customerId, name) {
+  const result = db.prepare("UPDATE customers SET name = ?, updated_at = ? WHERE id = ?")
+    .run(name, nowIso(), customerId);
+  if (result.changes === 0) return null;
+  return getCustomer(db, customerId);
+}
+
 function deleteCustomerRecord(db, customerId) {
   return db.prepare("DELETE FROM customers WHERE id = ?").run(customerId).changes > 0;
 }
@@ -181,5 +191,6 @@ module.exports = {
   getCustomer,
   insertCustomer,
   updateCustomerRecord,
+  updateCustomerName,
   deleteCustomerRecord,
 };

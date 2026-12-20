@@ -8,7 +8,7 @@ Service Python ringan menggunakan **FastAPI** untuk menghasilkan draf pesan *fol
 cd ai_service
 pip install -r requirements.txt
 set GEMINI_API_KEY=your_api_key_here   # opsional; tanpa key akan memakai template
-uvicorn main:app --reload --port 8000
+uvicorn api:app --reload --port 8000
 ```
 
 ## Endpoint

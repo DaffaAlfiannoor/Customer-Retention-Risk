@@ -17,7 +17,7 @@ Untuk menjawab masalah tersebut, komponen AI pada proyek ini menyelesaikan dua h
    - **Batasan:** Model dilatih pada **data sintetis** (bukan data pelanggan nyata Gymnasyum) dan diposisikan sebagai **alat bantu prioritas pemantauan**, bukan keputusan final atau bukti prediksi *churn* nyata.
 
 2. **Penyusunan Draf Pesan Follow-up (Generative AI)**
-   - Layanan FastAPI memanfaatkan model **Gemini (`gemini-2.5-flash`)** untuk menyusun draf pesan WhatsApp berbahasa Indonesia yang sopan dan kontekstual sesuai tier risiko serta sinyal aktivitas pelanggan.
+   - Layanan FastAPI memanfaatkan model **Gemini (`gemini-3.5-flash-lite`)** untuk menyusun draf pesan WhatsApp berbahasa Indonesia yang sopan dan kontekstual sesuai tier risiko serta sinyal aktivitas pelanggan.
    - Dilengkapi *guardrail* pada *prompt* agar tidak mengarang data, menyebut istilah teknis/probabilitas, atau menjanjikan promo, serta memiliki *fallback* templat berbasis aturan apabila API tidak tersedia. Seluruh draf wajib ditinjau dan dapat disunting admin sebelum dikirim.
 
 ---
@@ -33,7 +33,7 @@ Untuk menjawab masalah tersebut, komponen AI pada proyek ini menyelesaikan dua h
 ### B. API & Layanan Eksternal
 | Layanan | Fungsi | Sumber |
 |---|---|---|
-| **Google Gemini API** (`gemini-2.5-flash`) | Menghasilkan draf pesan *follow-up* per pelanggan pada layanan `fastapi/main.py` melalui environment variable `GEMINI_API_KEY`. | [Google AI for Developers (Gemini API)](https://ai.google.dev/) |
+| **Google Gemini API** (`gemini-3.5-flash-lite`) | Menghasilkan draf pesan *follow-up* per pelanggan pada layanan `fastapi/api.py` melalui environment variable `GEMINI_API_KEY`. | [Google AI for Developers (Gemini API)](https://ai.google.dev/) |
 
 ### C. Library & Framework
 | Bagian | Library / Framework | Fungsi | Sumber |

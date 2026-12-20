@@ -7,10 +7,11 @@ import type { Lang } from '../i18n';
 import { COPY, formatDate, packageLabel, riskLabel } from '../i18n';
 import { CustomerDetail, PageHeading, RiskBadge } from '../components';
 
-export function Customers({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, pageSize, onPageSize, onOpenAddCustomer, lang, latestDate }: {
+export function Customers({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, onRename, pageSize, onPageSize, onOpenAddCustomer, lang, latestDate }: {
   dataset: Dataset; selected: Customer; onSelect: (c: Customer) => void;
   drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
   reviewed: Record<string, boolean>; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void;
+  onRename?: (id: string, name: string) => void;
   pageSize: number; onPageSize: (value: number) => void; onOpenAddCustomer: () => void;
   lang: Lang; latestDate: string;
 }) {
@@ -25,7 +26,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
     const needle = query.trim().toLowerCase();
     return dataset.customers
       .filter((c) => (risk === 'All' || c.risk === risk) && (pkg === 'All' || c.packageType === pkg))
-      .filter((c) => !needle || c.id.toLowerCase().includes(needle) || c.coachId.toLowerCase().includes(needle))
+      .filter((c) => !needle || c.id.toLowerCase().includes(needle) || c.coachId.toLowerCase().includes(needle) || (c.name ?? '').toLowerCase().includes(needle))
       .sort((a, b) => b.probability - a.probability || a.id.localeCompare(b.id));
   }, [dataset.customers, query, risk, pkg]);
 
@@ -90,7 +91,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id} className={selected.id === c.id ? 'selected' : undefined} onClick={() => onSelect(c)}>
-                  <td><strong>{c.id}</strong><span>{c.coachId}</span></td>
+                  <td><strong>{c.name?.trim() || c.id}</strong><span>{c.id} · {c.coachId}</span></td>
                   <td><RiskBadge risk={c.risk} lang={lang} /></td>
                   <td><span className="score-chip">{pct(c.probability)}</span></td>
                   <td>{packageLabel(c.packageType, lang)}</td>
@@ -118,7 +119,7 @@ export function Customers({ dataset, selected, onSelect, drafts, onDraft, review
 
       <CustomerDetail
         customer={selected} draft={drafts[selected.id] ?? ''} onDraft={onDraft}
-        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp} lang={lang}
+        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp} onRename={onRename} lang={lang}
       />
     </>
   );

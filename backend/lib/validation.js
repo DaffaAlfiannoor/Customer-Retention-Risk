@@ -42,6 +42,7 @@ const NUMERIC_KEYS = [
 // Schema validation uses Joi; derived features and cross-field rules are applied below.
 const schema = Joi.object({
   id: Joi.string().max(40).allow(""),
+  name: Joi.string().max(80).allow(""),
   packageType: Joi.string().valid(...VALID_PACKAGES),
   coachId: Joi.string().max(40),
   personalTraining: Joi.boolean().default(false),
@@ -246,6 +247,7 @@ function normalizeCustomerPayload(payload, { requireId = false } = {}) {
 
   return {
     id: value.id,
+    name: raw.name == null ? "" : String(raw.name).trim(),
     packageType: value.packageType,
     coachId: value.coachId,
     personalTraining: Boolean(value.personalTraining),
