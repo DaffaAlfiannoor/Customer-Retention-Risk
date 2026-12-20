@@ -236,3 +236,26 @@ test("keeps the unversioned /api alias for the deployed frontend", async () => {
   assert.equal(res.status, 200);
   assert.equal(res.body.status, "ok");
 });
+
+test("customer names are stored, returned, and fill follow-up drafts", async () => {
+  const { fillName } = require("../controllers/followUpController");
+  assert.equal(fillName("Halo Kak {nama}, apa kabar?", "Reza Ferdiansyah"), "Halo Kak Reza Ferdiansyah, apa kabar?");
+  assert.equal(fillName("Halo Kak {nama}, apa kabar?", ""), "Halo Kak, apa kabar?");
+
+  const seeded = await agent.get("/api/v1/dataset");
+  const sample = seeded.body.customers.find((item) => item.id === "CUST-00001");
+  assert.equal(sample.name, "Reza Ferdiansyah");
+
+  const createRes = await agent.post("/api/v1/customers").send({ ...createPayload, name: "  Siti Rahayu  " });
+  assert.equal(createRes.status, 201);
+  assert.equal(createRes.body.customer.name, "Siti Rahayu");
+
+  const created = createRes.body.customer;
+  const renameRes = await agent
+    .put(`/api/v1/customers/${created.id}`)
+    .send({ name: "Budi Santoso" });
+  assert.equal(renameRes.status, 200);
+  assert.equal(renameRes.body.customer.name, "Budi Santoso");
+  assert.equal(renameRes.body.customer.risk, created.risk);
+  assert.equal(renameRes.body.customer.attendanceRate, created.attendanceRate);
+});

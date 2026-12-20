@@ -269,8 +269,8 @@ export function Queue({ customers, riskFilter, onRiskFilter, onSelect, selectedI
               {c.id.slice(-3)}
             </div>
             <div className="customer-main">
-              <strong>{c.id}</strong>
-              <span>{packageLabel(c.packageType, lang)} · {c.coachId}</span>
+              <strong>{c.name?.trim() || c.id}</strong>
+              <span>{c.name?.trim() ? `${c.id} · ` : ''}{packageLabel(c.packageType, lang)} · {c.coachId}</span>
             </div>
             <div className="customer-signal">
               <RiskBadge risk={c.risk} lang={lang} />
@@ -304,12 +304,20 @@ function SignalRow({ signal, index, valueLabel }: { signal: Signal; index: numbe
   );
 }
 
-export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed, onOpenFollowUp, lang = 'en' }: {
+export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed, onOpenFollowUp, onRename, lang = 'en' }: {
   customer: Customer; draft: string; onDraft: (id: string, text: string) => void;
-  reviewed: boolean; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void; lang?: Lang;
+  reviewed: boolean; onReviewed: (id: string, value: boolean) => void; onOpenFollowUp: () => void;
+  onRename?: (id: string, name: string) => void; lang?: Lang;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(customer.name ?? '');
   const t = COPY[lang].detail;
+  const saveName = () => {
+    const clean = nameDraft.trim();
+    onRename?.(customer.id, clean);
+    setEditingName(false);
+  };
   const copyDraft = () => {
     if (draft) navigator.clipboard?.writeText(draft);
     setMenuOpen(false);
@@ -322,7 +330,35 @@ export function CustomerDetail({ customer, draft, onDraft, reviewed, onReviewed,
             {customer.id.slice(-3)}
           </div>
           <div>
-            <div className="detail-title"><h2>{customer.id}</h2><RiskBadge risk={customer.risk} lang={lang} /></div>
+            <div className="detail-title">
+              {editingName ? (
+                <>
+                  <input
+                    className="name-input"
+                    autoFocus
+                    value={nameDraft}
+                    maxLength={80}
+                    onChange={(event) => setNameDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') saveName();
+                      if (event.key === 'Escape') setEditingName(false);
+                    }}
+                  />
+                  <button className="text-link" onClick={saveName}>{t.saveName}</button>
+                </>
+              ) : (
+                <>
+                  <h2>{customer.name?.trim() || customer.id}</h2>
+                  {customer.name?.trim() ? <span className="muted">{customer.id}</span> : null}
+                  {onRename && (
+                    <button className="text-link" onClick={() => { setNameDraft(customer.name ?? ''); setEditingName(true); }}>
+                      {t.editName}
+                    </button>
+                  )}
+                </>
+              )}
+              <RiskBadge risk={customer.risk} lang={lang} />
+            </div>
             <p>{packageLabel(customer.packageType, lang)} {t.packageLabel} · {t.coachLabel} {customer.coachId} · {t.modelScore} {pct(customer.probability)}</p>
           </div>
         </div>

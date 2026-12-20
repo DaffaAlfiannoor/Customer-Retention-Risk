@@ -68,7 +68,16 @@ async function update(req, res, next) {
     if (!isPlainObject(req.body)) {
       throw new ValidationError("Request body must be a JSON object.");
     }
+    // Name-only update keeps stored metrics and weekly history untouched.
+    if (Object.keys(req.body).length === 1 && Object.hasOwn(req.body, "name")) {
+      if (typeof req.body.name !== "string" || req.body.name.trim().length > 80) {
+        throw new ValidationError("name must be a string of at most 80 characters.", "name");
+      }
+      const renamed = customerModel.updateCustomerName(db, customerId, req.body.name.trim());
+      return res.json({ customer: renamed });
+    }
     const merged = { ...req.body, id: customerId };
+    if (merged.name === undefined) merged.name = existing.name;
     const normalized = normalizeCustomerPayload(merged, { requireId: true });
     const scored = await scoreCustomerViaApi(normalized);
     const updated = customerModel.updateCustomerRecord(db, customerId, scored);

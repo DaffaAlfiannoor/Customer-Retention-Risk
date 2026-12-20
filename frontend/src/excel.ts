@@ -6,6 +6,7 @@ const toPct = (value: number) => Number((value * 100).toFixed(1));
 export function exportCustomersToExcel(customers: Customer[], filename?: string): void {
   const rows = customers.map((c) => ({
     'Customer ID': c.id,
+    Name: c.name ?? '',
     'Coach ID': c.coachId,
     Package: c.packageType,
     'Personal Training': c.personalTraining ? 'Yes' : 'No',
@@ -34,6 +35,7 @@ export function exportCustomersToExcel(customers: Customer[], filename?: string)
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
     { wch: 14 }, // Customer ID
+    { wch: 24 }, // Name
     { wch: 12 }, // Coach ID
     { wch: 12 }, // Package
     { wch: 17 }, // Personal Training

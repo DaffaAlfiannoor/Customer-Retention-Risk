@@ -95,7 +95,7 @@ export function SearchDialog({ dataset, onClose, onSelect, lang }: {
     const needle = query.trim().toLowerCase();
     if (!needle) return dataset.customers.slice().sort((a, b) => b.probability - a.probability).slice(0, 6);
     return dataset.customers
-      .filter((c) => c.id.toLowerCase().includes(needle) || c.coachId.toLowerCase().includes(needle))
+      .filter((c) => c.id.toLowerCase().includes(needle) || c.coachId.toLowerCase().includes(needle) || (c.name ?? '').toLowerCase().includes(needle))
       .sort((a, b) => b.probability - a.probability).slice(0, 8);
   }, [dataset.customers, query]);
 
@@ -109,7 +109,7 @@ export function SearchDialog({ dataset, onClose, onSelect, lang }: {
         {results.map((c) => (
           <button className="search-row" key={c.id} onClick={() => onSelect(c)}>
             <div className="avatar" style={{ background: c.risk === 'At risk' ? 'var(--coral)' : c.risk === 'Need attention' ? 'var(--lime)' : 'var(--subtle)' }}>{c.id.slice(-3)}</div>
-            <div className="search-main"><strong>{c.id}</strong><span>{packageLabel(c.packageType, lang)} · {c.coachId} · {pct(c.attendanceRate)}</span></div>
+            <div className="search-main"><strong>{c.name?.trim() || c.id}</strong><span>{c.id} · {packageLabel(c.packageType, lang)} · {c.coachId} · {pct(c.attendanceRate)}</span></div>
             <RiskBadge risk={c.risk} lang={lang} />
             <span className="score-chip">{pct(c.probability)}</span>
           </button>
@@ -197,6 +197,7 @@ export function AddCustomerDialog({ dataset, onClose, onAdd, lang = 'en' }: {
 
   const [form, setForm] = useState<NewCustomerInput>(() => ({
     id: nextCustomerId(dataset.customers),
+    name: '',
     coachId: coaches[0] ?? 'COACH-001',
     packageType: PACKAGES[0],
     personalTraining: false,
@@ -303,6 +304,15 @@ export function AddCustomerDialog({ dataset, onClose, onAdd, lang = 'en' }: {
               value={form.id}
               onChange={(e) => { setError(''); setForm((c) => ({ ...c, id: e.target.value })); }}
               placeholder="CUST-03001"
+            />
+          </label>
+          <label className="form-field">
+            <span>Name</span>
+            <input
+              value={form.name}
+              maxLength={80}
+              onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))}
+              placeholder="Reza Ferdiansyah"
             />
           </label>
           <label className="form-field">

@@ -6,6 +6,7 @@ export type Weekly = { attended: number[]; scheduled: number[] };
 
 export type Customer = {
   id: string;
+  name?: string;
   packageType: string;
   coachId: string;
   personalTraining: boolean;
@@ -152,6 +153,7 @@ export function draftFor(customer: Customer): string {
 
 export type NewCustomerInput = {
   id: string;
+  name: string;
   coachId: string;
   packageType: string;
   personalTraining: boolean;
@@ -225,6 +227,7 @@ export function buildCustomer(
 
   return {
     id: input.id.trim().toUpperCase(),
+    name: input.name.trim(),
     packageType: input.packageType,
     coachId: input.coachId.trim().toUpperCase(),
     personalTraining: input.personalTraining,
@@ -331,6 +334,7 @@ export type ScorePreview = {
 export function toApiCustomerPayload(input: NewCustomerInput) {
   return {
     id: input.id.trim().toUpperCase(),
+    name: input.name.trim(),
     coachId: input.coachId.trim().toUpperCase(),
     packageType: input.packageType,
     personalTraining: input.personalTraining,
@@ -357,6 +361,14 @@ export async function createCustomerApi(input: NewCustomerInput): Promise<Custom
 export async function previewCustomerScoreApi(input: NewCustomerInput): Promise<ScorePreview> {
   const response = await apiClient.post<ScorePreview>('/api/v1/customers/preview-score', toApiCustomerPayload(input));
   return response.data;
+}
+
+export async function updateCustomerNameApi(customerId: string, name: string): Promise<Customer> {
+  const response = await apiClient.put<{ customer: Customer }>(
+    `/api/v1/customers/${encodeURIComponent(customerId)}`,
+    { name },
+  );
+  return response.data.customer;
 }
 
 export async function saveFollowUpApi(

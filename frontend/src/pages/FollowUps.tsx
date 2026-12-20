@@ -65,7 +65,7 @@ export function FollowUps({ dataset, drafts, onDraft, onGenerateDraft, reviewed,
               <div className="followup-head">
                 <button className="followup-person" onClick={() => onSelect(c)}>
                   <div className="avatar" style={{ background: c.risk === 'At risk' ? 'var(--coral)' : 'var(--lime)' }}>{c.id.slice(-3)}</div>
-                  <div><strong>{c.id}</strong><span>{packageLabel(c.packageType, lang)} · {c.coachId} · {t.modelScore} {pct(c.probability)}</span></div>
+                  <div><strong>{c.name?.trim() || c.id}</strong><span>{c.name?.trim() ? `${c.id} · ` : ''}{packageLabel(c.packageType, lang)} · {c.coachId} · {t.modelScore} {pct(c.probability)}</span></div>
                 </button>
                 <RiskBadge risk={c.risk} lang={lang} />
               </div>

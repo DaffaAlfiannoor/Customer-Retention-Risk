@@ -1009,6 +1009,20 @@ button.avatar {
   font-size: 18px;
 }
 
+.detail-title .name-input {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--subtle);
+  color: var(--ink);
+}
+
+.detail-title .text-link {
+  margin-top: 0;
+}
+
 .detail-person p {
   font-size: 11px;
   color: var(--muted);

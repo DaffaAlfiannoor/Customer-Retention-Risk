@@ -4,6 +4,12 @@ const { getCustomer } = require("../models/customerModel");
 
 const AI_SERVICE_URL = (process.env.AI_SERVICE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
+function fillName(draft, name) {
+  const clean = (name || "").trim();
+  if (clean) return draft.replaceAll("{nama}", clean);
+  return draft.replace(/Kak\s*\{nama\}/g, "Kak").replaceAll("{nama}", "");
+}
+
 function fallbackDraftForCustomer(customer) {
   if (customer.risk === "At risk") {
     return (
@@ -88,7 +94,7 @@ async function generate(req, res, next) {
       return res.status(aiResponse.status >= 500 ? 502 : aiResponse.status).json({ error: detail });
     }
 
-    const draft = typeof payload.draft === "string" ? payload.draft.trim() : "";
+    const draft = typeof payload.draft === "string" ? fillName(payload.draft.trim(), customer.name) : "";
     if (!draft) {
       return res.status(502).json({ error: "AI service returned an empty draft." });
     }
@@ -101,4 +107,4 @@ async function generate(req, res, next) {
   }
 }
 
-module.exports = { update, generate };
+module.exports = { update, generate, fillName };

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS dataset_meta (
 
 CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
   package_type TEXT NOT NULL,
   coach_id TEXT NOT NULL,
   personal_training INTEGER NOT NULL DEFAULT 0,
@@ -76,6 +77,10 @@ function openDatabase(dbPath = DEFAULT_DB_PATH) {
 
 function initDatabase(db) {
   db.exec(SCHEMA_SQL);
+  const columns = db.prepare("PRAGMA table_info(customers)").all().map((row) => row.name);
+  if (!columns.includes("name")) {
+    db.exec("ALTER TABLE customers ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+  }
   const count = db.prepare("SELECT COUNT(*) AS count FROM customers").get().count;
   if (count === 0) {
     throw new Error(

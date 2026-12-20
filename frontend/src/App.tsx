@@ -16,6 +16,7 @@ import {
   saveFollowUpApi,
   saveReviewedFallback,
   systemPrefersDark,
+  updateCustomerNameApi,
 } from './data';
 import type { Lang } from './i18n';
 import { readLang, saveLang } from './i18n';
@@ -257,9 +258,31 @@ export default function App() {
     setOverlay(null);
   };
 
+  const onRenameCustomer = (id: string, name: string) => {
+    const existing = dataset.customers.find((c) => c.id === id);
+    if (!existing) return;
+    const update = (nextName: string) => setDataset((current) => {
+      if (!current) return current;
+      return { ...current, customers: current.customers.map((c) => (c.id === id ? { ...c, name: nextName } : c)) };
+    });
+    if (!dataset.apiConnected) {
+      update(name);
+      return;
+    }
+    setSaveError('');
+    updateCustomerNameApi(id, name)
+      .then((updated) => update(updated.name ?? ''))
+      .catch((reason) => {
+        if (!(axios.isAxiosError(reason) && reason.response?.status === 401)) {
+          setSaveError(extractApiError(reason, 'Could not update customer name.'));
+        }
+      });
+  };
+
   const shared = {
     dataset, selected, onSelect: (c: Customer) => setSelectedId(c.id),
     drafts, onDraft, reviewed, onReviewed, onOpenFollowUp: openFollowUp,
+    onRename: onRenameCustomer,
   };
   return (
     <div className="app">

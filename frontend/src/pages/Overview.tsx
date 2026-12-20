@@ -6,11 +6,11 @@ import type { Lang } from '../i18n';
 import { COPY, formatDate } from '../i18n';
 import { CustomerDetail, LineChart, PageHeading, Queue, StatTile } from '../components';
 
-export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, onOpenCustomers, lang, latestDate }: {
+export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewed, onReviewed, onOpenFollowUp, onRename, onOpenCustomers, lang, latestDate }: {
   dataset: Dataset; selected: Customer; onSelect: (c: Customer) => void;
   drafts: Record<string, string>; onDraft: (id: string, text: string) => void;
   reviewed: Record<string, boolean>; onReviewed: (id: string, value: boolean) => void;
-  onOpenFollowUp: () => void; onOpenCustomers: () => void;
+  onOpenFollowUp: () => void; onRename?: (id: string, name: string) => void; onOpenCustomers: () => void;
   lang: Lang; latestDate: string;
 }) {
   const [riskFilter, setRiskFilter] = useState<'All' | Risk>('All');
@@ -98,7 +98,7 @@ export function Overview({ dataset, selected, onSelect, drafts, onDraft, reviewe
 
       <CustomerDetail
         customer={selected} draft={drafts[selected.id] ?? ''} onDraft={onDraft}
-        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp} lang={lang}
+        reviewed={Boolean(reviewed[selected.id])} onReviewed={onReviewed} onOpenFollowUp={onOpenFollowUp} onRename={onRename} lang={lang}
       />
     </>
   );
